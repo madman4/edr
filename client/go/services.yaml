@@ -1,0 +1,3284 @@
+installation_scan:
+  automatic: true
+  roots:
+  - /opt
+  - /usr/local
+  - /www/server
+  - /srv
+  - /app
+  - /data
+  - /apps
+  - /software
+  max_depth: 4
+  max_directories: 512
+  max_entries: 20000
+  max_seconds: 4
+  service_definition_dirs:
+  - /etc/systemd/system
+  - /usr/lib/systemd/system
+  - /lib/systemd/system
+  - /Library/LaunchDaemons
+  - /Library/LaunchAgents
+  - ~/Library/LaunchAgents
+
+dependency_scan:
+  python_metadata_patterns:
+    - "/usr/lib/python*/site-packages/*.dist-info/METADATA"
+    - "/usr/lib/python*/dist-packages/*.dist-info/METADATA"
+    - "/usr/local/lib/python*/site-packages/*.dist-info/METADATA"
+    - "/usr/local/lib/python*/dist-packages/*.dist-info/METADATA"
+    - "~/.local/lib/python*/site-packages/*.dist-info/METADATA"
+    - "${VIRTUAL_ENV}/lib/python*/site-packages/*.dist-info/METADATA"
+    - "${VIRTUAL_ENV}/Lib/site-packages/*.dist-info/METADATA"
+    - "${CONDA_PREFIX}/lib/python*/site-packages/*.dist-info/METADATA"
+    - "${CONDA_PREFIX}/Lib/site-packages/*.dist-info/METADATA"
+    - "~/.pyenv/versions/*/lib/python*/site-packages/*.dist-info/METADATA"
+    - "~/miniconda3/envs/*/lib/python*/site-packages/*.dist-info/METADATA"
+    - "/opt/conda/envs/*/lib/python*/site-packages/*.dist-info/METADATA"
+    - "/opt/homebrew/lib/python*/site-packages/*.dist-info/METADATA"
+  java_archive_patterns:
+    - "/opt/*/*.jar"
+    - "/opt/*/*.war"
+    - "/opt/*/lib/*.jar"
+    - "/opt/*/libs/*.jar"
+    - "/usr/local/*/lib/*.jar"
+    - "${CATALINA_HOME}/webapps/*.war"
+    - "${CATALINA_BASE}/webapps/*.war"
+    - "${JAVA_APP_HOME}/*.jar"
+
+# 企业应用 + 高危系统组件规则（对齐云安全中心中间件 / 数据库 / Web / 软件指纹）。
+# 默认不入账 systemd/cron/rsyslog 等系统守护进程。
+# glibc、openssl 等按已安装包 / .so 入账（不必在跑进程）。
+# node / git / claude / codex 等白名单开发工具按 PATH、Homebrew、npm、App 入账。
+# Windows IIS / .NET Framework / SQL Server 可走注册表装机检测。
+# 其余中间件/数据库只识别正在运行的进程。version_commands 不会被执行。
+
+categories:
+  system_security:
+    name: 系统基础与安全服务
+    enterprise: false
+    services:
+      - name: sshd
+        install_detect: true
+        install_package_patterns: ["openssh-server", "openssh"]
+        install_binary_names: ["sshd"]
+        install_binary_regex: "(?:sshd)(?:\\.exe)?"
+        install_identity_keywords: ["sshd"]
+        install_registry_patterns: ["(?i)^sshd(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        enterprise: true
+        process_keywords: [sshd]
+        binary_names: [sshd]
+        version_commands: [sshd -V]
+        version_pattern: 'OpenSSH_([\d.p]+)'
+
+      - name: chronyd
+        install_detect: true
+        install_package_patterns: ["chronyd"]
+        install_binary_names: ["chronyd"]
+        install_binary_regex: "(?:chronyd)(?:\\.exe)?"
+        install_identity_keywords: ["chronyd"]
+        install_registry_patterns: ["(?i)^chronyd(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [chronyd]
+        binary_names: [chronyd]
+        version_commands: [chronyd -v]
+        version_pattern: '([\d.]+)'
+
+      - name: ntpd
+        install_detect: true
+        install_package_patterns: ["ntpd"]
+        install_binary_names: ["ntpd"]
+        install_binary_regex: "(?:ntpd)(?:\\.exe)?"
+        install_identity_keywords: ["ntpd"]
+        install_registry_patterns: ["(?i)^ntpd(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [ntpd]
+        binary_names: [ntpd]
+        version_commands: [ntpd --version]
+        version_pattern: '([\d.]+)'
+
+      - name: crond
+        install_detect: true
+        install_package_patterns: ["crond"]
+        install_binary_names: ["crond", "cron"]
+        install_binary_regex: "(?:crond|cron)(?:\\.exe)?"
+        install_identity_keywords: ["crond"]
+        install_registry_patterns: ["(?i)^crond(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [crond, cron]
+        process_exclude_keywords: [runsv, grep, runsvdir, bash, sh]
+        binary_names: [crond, cron]
+        version_commands:
+          - "cron -V 2>&1"
+          - "crond -V 2>&1"
+          - "rpm -q cronie 2>/dev/null"
+          - "dpkg -s cron 2>/dev/null | awk -F': ' '/^Version:/{print $2; exit}'"
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: rsyslog
+        install_detect: true
+        install_package_patterns: ["rsyslog"]
+        install_binary_names: ["rsyslogd"]
+        install_binary_regex: "(?:rsyslogd)(?:\\.exe)?"
+        install_identity_keywords: ["rsyslog"]
+        install_registry_patterns: ["(?i)^rsyslog(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [rsyslogd]
+        binary_names: [rsyslogd]
+        version_commands: [rsyslogd -v]
+        version_pattern: '([\d.]+)'
+
+      - name: firewalld
+        install_detect: true
+        install_package_patterns: ["firewalld"]
+        install_binary_names: ["firewalld"]
+        install_binary_regex: "(?:firewalld)(?:\\.exe)?"
+        install_identity_keywords: ["firewalld"]
+        install_registry_patterns: ["(?i)^firewalld(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [firewalld]
+        binary_names: [firewalld]
+        version_commands:
+          - "firewall-cmd --version 2>&1"
+          - "rpm -q firewalld 2>/dev/null"
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: iptables
+        install_detect: true
+        install_package_patterns: ["iptables"]
+        install_binary_names: ["iptables"]
+        install_binary_regex: "(?:iptables)(?:\\.exe)?"
+        install_identity_keywords: ["iptables"]
+        install_registry_patterns: ["(?i)^iptables(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [iptables]
+        binary_names: [iptables]
+        version_commands: [iptables --version]
+        version_pattern: 'v([\d.]+)'
+
+      - name: systemd
+        install_detect: true
+        install_package_patterns: ["systemd"]
+        install_binary_names: ["systemd"]
+        install_binary_regex: "(?:systemd)(?:\\.exe)?"
+        install_identity_keywords: ["systemd"]
+        install_registry_patterns: ["(?i)^systemd(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [systemd]
+        binary_names: [systemd]
+        version_commands: [systemd --version]
+        version_pattern: 'systemd (\d+)'
+
+      - name: auditd
+        install_detect: true
+        install_package_patterns: ["auditd"]
+        install_binary_names: ["auditd"]
+        install_binary_regex: "(?:auditd)(?:\\.exe)?"
+        install_identity_keywords: ["auditd"]
+        install_registry_patterns: ["(?i)^auditd(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [auditd]
+        binary_names: [auditd]
+        version_commands:
+          - "auditd -v 2>&1"
+          - "auditctl -v 2>&1"
+          - "rpm -q audit 2>/dev/null"
+          - "dpkg -s auditd 2>/dev/null | awk -F': ' '/^Version:/{print $2; exit}'"
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: selinux
+        install_detect: true
+        install_package_patterns: ["selinux"]
+        install_binary_names: ["getenforce", "sestatus"]
+        install_binary_regex: "(?:getenforce|sestatus)(?:\\.exe)?"
+        install_identity_keywords: ["selinux"]
+        install_registry_patterns: ["(?i)^selinux(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        library_detect: true
+        process_keywords: []
+        binary_names: [getenforce, sestatus]
+        version_commands:
+          - "sestatus 2>/dev/null | awk -F': *' '/Max kernel policy version/{print $2; exit}'"
+          - "rpm -q selinux-policy 2>/dev/null"
+          - "rpm -q libselinux 2>/dev/null"
+          - "dpkg -s libselinux1 2>/dev/null | awk -F': ' '/^Version:/{print $2; exit}'"
+        version_pattern: '([\d.]+)'
+        install_path_hints: [/etc/selinux]
+
+      - name: keepalived
+        install_detect: true
+        install_package_patterns: ["keepalived"]
+        install_binary_names: ["keepalived"]
+        install_binary_regex: "(?:keepalived)(?:\\.exe)?"
+        install_identity_keywords: ["keepalived"]
+        install_registry_patterns: ["(?i)^keepalived(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        enterprise: true
+        process_keywords: [keepalived]
+        binary_names: [keepalived]
+        version_pattern: 'Keepalived v([\d.]+)'
+
+      - name: snmpd
+        install_detect: true
+        install_package_patterns: ["snmpd"]
+        install_binary_names: ["snmpd"]
+        install_binary_regex: "(?:snmpd)(?:\\.exe)?"
+        install_identity_keywords: ["snmpd"]
+        install_registry_patterns: ["(?i)^snmpd(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        enterprise: true
+        process_keywords: [snmpd]
+        binary_names: [snmpd]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: dnsmasq
+        install_detect: true
+        install_package_patterns: ["dnsmasq"]
+        install_binary_names: ["dnsmasq"]
+        install_binary_regex: "(?:dnsmasq)(?:\\.exe)?"
+        install_identity_keywords: ["dnsmasq"]
+        install_registry_patterns: ["(?i)^dnsmasq(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        enterprise: true
+        process_keywords: [dnsmasq]
+        binary_names: [dnsmasq]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: named
+        install_detect: true
+        install_package_patterns: ["bind9", "bind"]
+        install_binary_names: ["named"]
+        install_binary_regex: "(?:named)(?:\\.exe)?"
+        install_identity_keywords: ["named"]
+        install_registry_patterns: ["(?i)^named(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        enterprise: true
+        process_keywords: [named]
+        binary_names: [named]
+        process_exclude_keywords: [hostname]
+        version_pattern: 'BIND ([\d.]+)'
+
+  system_libs:
+    name: 高危系统组件
+    enterprise: true
+    services:
+      - name: openssl
+        package_detect: true
+        package_names: [openssl, openssl-libs, libssl1.1, libssl3, libssl1.0.0, libssl1.0.2]
+        so_hints:
+          - /usr/lib64/libssl.so
+          - /usr/lib64/libssl.so.1.1
+          - /usr/lib64/libssl.so.3
+          - /lib/x86_64-linux-gnu/libssl.so.3
+          - /lib/x86_64-linux-gnu/libssl.so.1.1
+          - /lib64/libssl.so.1.1
+        process_keywords: []
+        binary_names: []
+        version_pattern: 'OpenSSL[ _]([\d.a-z]+)'
+
+      - name: glibc
+        package_detect: true
+        package_names: [glibc, libc6]
+        so_hints:
+          - /usr/lib64/libc.so.6
+          - /lib64/libc.so.6
+          - /lib/x86_64-linux-gnu/libc.so.6
+          - /lib/aarch64-linux-gnu/libc.so.6
+        process_keywords: []
+        binary_names: []
+        version_pattern: '(?:GLIBC[ _]|libc-)(\d+\.\d+)'
+
+      - name: libcurl
+        package_detect: true
+        package_names: [libcurl, libcurl4, libcurl3, curl]
+        so_hints:
+          - /usr/lib64/libcurl.so
+          - /lib/x86_64-linux-gnu/libcurl.so.4
+        process_keywords: []
+        binary_names: []
+        version_pattern: 'libcurl/([\d.]+)'
+
+      - name: zlib
+        package_detect: true
+        package_names: [zlib, zlib1g]
+        so_hints:
+          - /usr/lib64/libz.so
+          - /lib/x86_64-linux-gnu/libz.so.1
+        process_keywords: []
+        binary_names: []
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: libxml2
+        package_detect: true
+        package_names: [libxml2]
+        so_hints:
+          - /usr/lib64/libxml2.so
+          - /lib/x86_64-linux-gnu/libxml2.so.2
+        process_keywords: []
+        binary_names: []
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: libssh2
+        package_detect: true
+        package_names:
+          - "libssh2"
+          - "libssh2-1"
+          - "libssh2-1t64"
+        so_hints:
+          - "/usr/lib64/libssh2.so.1"
+          - "/lib64/libssh2.so.1"
+          - "/usr/lib/x86_64-linux-gnu/libssh2.so.1"
+          - "/usr/lib/aarch64-linux-gnu/libssh2.so.1"
+          - "/opt/homebrew/opt/libssh2/lib/libssh2.dylib"
+          - "/usr/local/opt/libssh2/lib/libssh2.dylib"
+        process_keywords: []
+        binary_names: []
+        version_pattern: "libssh2[_/ -](\\d+\\.\\d+(?:\\.\\d+)?)"
+
+      - name: libssh
+        package_detect: true
+        package_names: [libssh, libssh-4]
+        so_hints:
+          - /usr/lib64/libssh.so
+          - /lib/x86_64-linux-gnu/libssh.so.4
+        process_keywords: []
+        binary_names: []
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: gnutls
+        package_detect: true
+        package_names: [gnutls, libgnutls30, gnutls-utils]
+        process_keywords: []
+        binary_names: []
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: nss
+        package_detect: true
+        package_names: [nss, libnss3]
+        process_keywords: []
+        binary_names: []
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: sudo
+        package_detect: true
+        package_names: [sudo]
+        process_keywords: []
+        binary_names: []
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: expat
+        package_detect: true
+        package_names: [expat, libexpat1]
+        process_keywords: []
+        binary_names: []
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: sqlite
+        package_detect: true
+        package_names: [sqlite, sqlite3, libsqlite3-0]
+        process_keywords: []
+        binary_names: []
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: gmssl
+        package_detect: true
+        package_names: [gmssl]
+        process_keywords: [gmssl]
+        binary_names: [gmssl]
+        version_pattern: '([\d.]+)'
+
+  runtime:
+    name: 编程语言运行环境
+    services:
+      - name: java
+        install_detect: true
+        install_package_patterns: ["openjdk-[0-9]+-(?:jre|jdk)(?:-headless)?", "java-[0-9.]+-(?:openjdk|amazon-corretto)(?:-headless)?", "(?:temurin|jdk|jre)-?[0-9]+(?:-jdk|-jre)?(?:-headless)?", "java"]
+        install_binary_names: ["java", "java.exe"]
+        install_identity_keywords: ["java"]
+        install_registry_patterns: ["(?i)^java(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/java"
+          - "/usr/sbin/java"
+          - "/usr/local/bin/java"
+          - "/usr/local/sbin/java"
+          - "/opt/homebrew/bin/java"
+          - "/opt/homebrew/sbin/java"
+          - "/usr/local/java*/bin/java"
+          - "/opt/java*/bin/java"
+          - "/opt/homebrew/Cellar/java/*/bin/java"
+          - "/usr/local/Cellar/java/*/bin/java"
+          - "/opt/homebrew/Cellar/openjdk*/*/bin/java"
+          - "/usr/local/Cellar/openjdk*/*/bin/java"
+          - "/opt/homebrew/Cellar/temurin*/*/bin/java"
+          - "/usr/local/Cellar/temurin*/*/bin/java"
+          - "${JAVA_HOME}/bin/java*"
+          - "/usr/lib/jvm/*/bin/java*"
+          - "/usr/lib/jvm/*/jre/bin/java*"
+          - "/usr/java/*/bin/java*"
+          - "/Library/Java/JavaVirtualMachines/*/Contents/Home/bin/java"
+          - "~/Library/Java/JavaVirtualMachines/*/Contents/Home/bin/java"
+          - "~/.sdkman/candidates/java/*/bin/java"
+          - "${SDKMAN_DIR}/candidates/java/*/bin/java"
+          - "C:/Program Files/Java/*/bin/java.exe"
+          - "C:/Program Files/Eclipse Adoptium/*/bin/java.exe"
+          - "C:/Program Files/Microsoft/jdk*/bin/java.exe"
+          - "C:/Program Files/Amazon Corretto/*/bin/java.exe"
+          - "~/.asdf/installs/java/*/bin/java"
+          - "~/.local/share/mise/installs/java/*/bin/java"
+          - "${JRE_HOME}/bin/java"
+          - "${JRE_HOME}/bin/java.exe"
+          - "${JAVA_HOME}/bin/java.exe"
+          - "/usr/local/jdk*/bin/java"
+          - "/opt/jdk*/bin/java"
+          - "~/.jdks/*/bin/java"
+          - "/usr/lib/jvm/*/jre/bin/java"
+          - "C:/Program Files/Zulu/*/bin/java.exe"
+          - "C:/Program Files/BellSoft/*/bin/java.exe"
+        install_relative_patterns:
+          - "bin/java"
+          - "bin/java.exe"
+          - "jre/bin/java"
+          - "Contents/Home/bin/java"
+        install_binary_regex: "java(?:\\.exe)?"
+        publisher: OpenJDK
+        process_keywords: [java]
+        binary_names: [java]
+        install_path_hints:
+          - /usr/bin/java
+          - /usr/lib/jvm
+          - /usr/java/default/bin/java
+          - 'C:\Program Files\Java'
+          - 'C:\Program Files\Eclipse Adoptium'
+        # ErrorFile 由脚本自动注入到 logs/hs_err_pid%p.log
+        version_commands: [java -version]
+        version_pattern: 'version "([\d._]+)"'
+        # 本规则安装路径即为 JVM 目录（bin）
+        allow_jvm_install_path: true
+        # ES/Kafka 等已有专属规则的服务端进程，不再重复计入 java
+        path_exclude_keywords:
+          - org.elasticsearch.bootstrap.Elasticsearch
+          - -Des.path.home=
+          - -Des.distribution.home=
+          - kafka.Kafka
+          - org.apache.catalina.startup.Bootstrap
+          - -Dcatalina.home=
+          - QuorumPeerMain
+          - org.springframework.boot
+          - org.jboss
+          - org.eclipse.jetty
+          - jenkins.war
+          - com.alibaba.nacos
+          - org.apache.cassandra
+          - org.apache.spark
+          - org.apache.flink
+          - org.apache.hadoop
+          - org.apache.hive
+          - org.apache.druid
+          - io.trino
+          - com.facebook.presto
+          - websphere
+          - com.ibm.ws
+          - com.caucho
+          - com.apusic
+          - seata
+          - apollo
+          - org.apache.hadoop.hbase
+          - sentinel-dashboard
+          - eureka-server
+          - org.opensearch
+          - sonar.application
+          - org.sonatype.nexus
+
+      - name: python
+        install_detect: true
+        install_package_patterns: ["python(?:[23](?:\\.[0-9]+)*)?(?:-minimal)?", "python"]
+        install_binary_names: ["python", "python[23]*"]
+        install_identity_keywords: ["python"]
+        install_registry_patterns: ["(?i)^python(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_relative_patterns:
+          - "bin/python"
+          - "bin/python[23]*"
+          - "python.exe"
+        install_binary_patterns:
+          - "/usr/bin/python*"
+          - "/usr/sbin/python*"
+          - "/usr/local/bin/python*"
+          - "/usr/local/sbin/python*"
+          - "/opt/homebrew/bin/python*"
+          - "/opt/homebrew/sbin/python*"
+          - "/usr/local/python*/bin/python*"
+          - "/opt/python*/bin/python*"
+          - "/opt/homebrew/Cellar/python/*/bin/python*"
+          - "/usr/local/Cellar/python/*/bin/python*"
+          - "/opt/homebrew/Cellar/python@*/*/bin/python*"
+          - "/usr/local/Cellar/python@*/*/bin/python*"
+          - "${VIRTUAL_ENV}/bin/python*"
+          - "${CONDA_PREFIX}/bin/python*"
+          - "${PYENV_ROOT}/versions/*/bin/python*"
+          - "~/.pyenv/versions/*/bin/python*"
+          - "~/.pyenv/versions/*/envs/*/bin/python*"
+          - "~/miniconda3/bin/python*"
+          - "~/miniconda3/envs/*/bin/python*"
+          - "~/anaconda3/bin/python*"
+          - "~/anaconda3/envs/*/bin/python*"
+          - "~/.conda/envs/*/bin/python*"
+          - "/opt/conda/bin/python*"
+          - "/opt/conda/envs/*/bin/python*"
+          - "/Library/Frameworks/Python.framework/Versions/*/bin/python*"
+          - "C:/Python*/python.exe"
+          - "${LOCALAPPDATA}/Programs/Python/Python*/python.exe"
+          - "${CONDA_PREFIX}/python.exe"
+          - "${VIRTUAL_ENV}/Scripts/python.exe"
+          - "~/.asdf/installs/python/*/bin/python*"
+          - "~/.local/share/mise/installs/python/*/bin/python*"
+        install_binary_regex: "python(?:[23](?:\\.[0-9]+)*)?(?:\\.exe)?"
+        publisher: Python Software Foundation
+        process_keywords: [python, python3, python2]
+        binary_names: [python3, python2.7, python2, python]
+        install_path_hints:
+          - /usr/bin/python3
+          - /usr/bin/python
+          - /usr/local/bin/python3
+          - 'C:\Python312\python.exe'
+          - 'C:\Python311\python.exe'
+        version_commands: [python3 --version, python2.7 --version, python2 --version, python --version]
+        version_pattern: 'Python ([\d.]+)'
+
+      - name: php
+        install_detect: true
+        install_package_patterns: ["php(?:[0-9]+(?:\\.[0-9]+)*)?(?:-cli|-libs)?", "php[0-9]+-php(?:-cli)?", "libapache2-mod-php(?:[0-9]+(?:\\.[0-9]+)*)?", "php"]
+        install_binary_names: ["php", "php[0-9]*"]
+        install_identity_keywords: ["php"]
+        install_registry_patterns: ["(?i)^php(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/php*"
+          - "/usr/sbin/php*"
+          - "/usr/local/bin/php*"
+          - "/usr/local/sbin/php*"
+          - "/opt/homebrew/bin/php*"
+          - "/opt/homebrew/sbin/php*"
+          - "/usr/local/php*/bin/php*"
+          - "/opt/php*/bin/php*"
+          - "/opt/homebrew/Cellar/php/*/bin/php*"
+          - "/usr/local/Cellar/php/*/bin/php*"
+          - "/opt/homebrew/Cellar/php@*/*/bin/php*"
+          - "/usr/local/Cellar/php@*/*/bin/php*"
+          - "${PHP_HOME}/bin/php*"
+          - "/opt/remi/php*/root/usr/bin/php"
+          - "/www/server/php/*/bin/php"
+          - "C:/php/php.exe"
+          - "C:/Program Files/PHP/php.exe"
+          - "C:/xampp/php/php.exe"
+          - "~/.asdf/installs/php/*/bin/php*"
+          - "~/.local/share/mise/installs/php/*/bin/php*"
+          - "${PHP_HOME}/php.exe"
+          - "C:/php*/php.exe"
+          - "C:/phpstudy_pro/Extensions/php/*/php.exe"
+          - "C:/wamp64/bin/php/*/php.exe"
+        install_relative_patterns:
+          - "bin/php"
+          - "bin/php[0-9]*"
+          - "php.exe"
+        install_binary_regex: "php(?:[0-9]+(?:\\.[0-9]+)*)?(?:\\.exe)?"
+        publisher: The PHP Group
+        process_keywords: [php]
+        process_exclude_keywords: [php-fpm]
+        binary_names: [php, php8.3, php8.2, php8.1, php8.0, php7.4, php7.3, php7.2]
+        install_path_hints:
+          - /usr/bin/php
+          - /usr/local/bin/php
+          - 'C:\php\php.exe'
+          - 'C:\Program Files\PHP\php.exe'
+        version_commands: [php --version]
+        version_pattern: 'PHP ([\d.]+)'
+
+      - name: node
+        install_detect: true
+        install_package_patterns: ["nodejs(?:[0-9]+)?", "node"]
+        install_binary_names: ["node", "node.exe"]
+        install_identity_keywords: ["node"]
+        install_registry_patterns: ["(?i)^node(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_relative_patterns:
+          - "bin/node"
+          - "node.exe"
+        install_binary_patterns:
+          - "/usr/bin/node"
+          - "/usr/sbin/node"
+          - "/usr/local/bin/node"
+          - "/usr/local/sbin/node"
+          - "/opt/homebrew/bin/node"
+          - "/opt/homebrew/sbin/node"
+          - "/usr/local/node*/bin/node"
+          - "/opt/node*/bin/node"
+          - "/opt/homebrew/Cellar/node/*/bin/node"
+          - "/usr/local/Cellar/node/*/bin/node"
+          - "/opt/homebrew/Cellar/node@*/*/bin/node"
+          - "/usr/local/Cellar/node@*/*/bin/node"
+          - "~/.nvm/versions/node/*/bin/node"
+          - "${NVM_DIR}/versions/node/*/bin/node"
+          - "~/.volta/tools/image/node/*/bin/node"
+          - "C:/Program Files/nodejs/node.exe"
+          - "~/.asdf/installs/nodejs/*/bin/node"
+          - "~/.local/share/mise/installs/node/*/bin/node"
+        install_binary_regex: "node(?:\\.exe)?"
+        publisher: OpenJS Foundation
+        process_keywords: [node]
+        binary_names: [node]
+        process_exclude_keywords: [node_exporter]
+        path_exclude_keywords: ['.app/Contents', 'node_modules']
+        version_commands: [node --version]
+        version_pattern: 'v?(\d+\.\d+\.\d+)'
+
+      - name: go
+        install_detect: true
+        install_package_patterns: ["golang(?:-[0-9]+\\.[0-9]+)?-go", "golang-bin", "go"]
+        install_binary_names: ["go", "go.exe"]
+        install_identity_keywords: ["go"]
+        install_registry_patterns: ["(?i)^go(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_relative_patterns:
+          - "bin/go"
+          - "bin/go.exe"
+        install_binary_patterns:
+          - "/usr/bin/go"
+          - "/usr/sbin/go"
+          - "/usr/local/bin/go"
+          - "/usr/local/sbin/go"
+          - "/opt/homebrew/bin/go"
+          - "/opt/homebrew/sbin/go"
+          - "/usr/local/go*/bin/go"
+          - "/opt/go*/bin/go"
+          - "/opt/homebrew/Cellar/go/*/bin/go"
+          - "/usr/local/Cellar/go/*/bin/go"
+          - "/opt/homebrew/Cellar/go@*/*/bin/go"
+          - "/usr/local/Cellar/go@*/*/bin/go"
+          - "${GOROOT}/bin/go*"
+          - "/usr/local/go/bin/go"
+          - "/usr/lib/go-*/bin/go"
+          - "/usr/lib/golang/bin/go"
+          - "~/sdk/go*/bin/go"
+          - "~/.gvm/gos/*/bin/go"
+          - "C:/Program Files/Go/bin/go.exe"
+          - "~/.asdf/installs/golang/*/bin/go"
+          - "~/.local/share/mise/installs/go/*/bin/go"
+        install_binary_regex: "go(?:\\.exe)?"
+        publisher: Google
+        process_keywords: []
+        binary_names: [go]
+        install_path_hints:
+          - /usr/local/go/bin/go
+          - /usr/lib/golang/bin/go
+          - /usr/bin/go
+          - 'C:\Program Files\Go\bin\go.exe'
+        version_commands: [go version]
+        version_pattern: 'go([\d.]+)'
+
+      - name: dotnet
+        install_detect: true
+        install_package_patterns: ["dotnet-(?:runtime|sdk|hostfxr)-[0-9]+\\.[0-9]+", "dotnet"]
+        install_binary_names: ["dotnet", "dotnet.exe"]
+        install_identity_keywords: ["dotnet"]
+        install_registry_patterns: ["(?i)^dotnet(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/dotnet"
+          - "/usr/sbin/dotnet"
+          - "/usr/local/bin/dotnet"
+          - "/usr/local/sbin/dotnet"
+          - "/opt/homebrew/bin/dotnet"
+          - "/opt/homebrew/sbin/dotnet"
+          - "/usr/local/dotnet*/bin/dotnet"
+          - "/opt/dotnet*/bin/dotnet"
+          - "/opt/homebrew/Cellar/dotnet/*/bin/dotnet"
+          - "/usr/local/Cellar/dotnet/*/bin/dotnet"
+          - "/opt/homebrew/Cellar/dotnet@*/*/bin/dotnet"
+          - "/usr/local/Cellar/dotnet@*/*/bin/dotnet"
+          - "~/.dotnet/dotnet"
+          - "${DOTNET_ROOT}/dotnet*"
+          - "/usr/share/dotnet/dotnet"
+          - "/usr/local/share/dotnet/dotnet"
+          - "C:/Program Files/dotnet/dotnet.exe"
+        install_binary_regex: "dotnet(?:\\.exe)?"
+        publisher: Microsoft
+        process_keywords: [dotnet]
+        binary_names: [dotnet]
+        install_path_hints:
+          - /usr/bin/dotnet
+          - /usr/share/dotnet/dotnet
+          - 'C:\Program Files\dotnet\dotnet.exe'
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: dotnet-framework
+        install_detect: true
+        install_package_patterns: ["dotnet\\-framework"]
+        install_binary_disabled: true
+        install_identity_keywords: ["dotnet-framework"]
+        install_registry_patterns: ["(?i)^dotnet\\-framework(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: []
+        binary_names: []
+        registry_preset: dotnet-framework
+        publisher: Microsoft
+        version_pattern: ''
+
+      - name: gunicorn
+        install_detect: true
+        install_package_patterns: ["(?:python[23]-)?gunicorn", "gunicorn"]
+        install_binary_names: ["gunicorn", "gunicorn[0-9]*"]
+        install_identity_keywords: ["gunicorn"]
+        install_registry_patterns: ["(?i)^gunicorn(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        python_package_names:
+          - "gunicorn"
+        install_binary_patterns:
+          - "/usr/bin/gunicorn*"
+          - "/usr/sbin/gunicorn*"
+          - "/usr/local/bin/gunicorn*"
+          - "/usr/local/sbin/gunicorn*"
+          - "/opt/homebrew/bin/gunicorn*"
+          - "/opt/homebrew/sbin/gunicorn*"
+          - "/usr/local/gunicorn*/bin/gunicorn*"
+          - "/opt/gunicorn*/bin/gunicorn*"
+          - "${VIRTUAL_ENV}/bin/gunicorn*"
+          - "${CONDA_PREFIX}/bin/gunicorn*"
+          - "~/.pyenv/versions/*/bin/gunicorn*"
+          - "~/miniconda3/envs/*/bin/gunicorn*"
+        install_binary_regex: "gunicorn(?:[0-9]+)?(?:\\.exe)?"
+        publisher: gunicorn
+        process_keywords: [gunicorn]
+        binary_names: [gunicorn]
+        version_pattern: 'gunicorn.*?([\d]+\.[\d.]+)'
+
+      - name: uwsgi
+        install_detect: true
+        install_package_patterns: ["uwsgi(?:-core)?", "uwsgi"]
+        install_binary_names: ["uwsgi", "uwsgi.exe"]
+        install_identity_keywords: ["uwsgi"]
+        install_registry_patterns: ["(?i)^uwsgi(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        python_package_names:
+          - "uwsgi"
+        install_binary_patterns:
+          - "/usr/bin/uwsgi"
+          - "/usr/sbin/uwsgi"
+          - "/usr/local/bin/uwsgi"
+          - "/usr/local/sbin/uwsgi"
+          - "/opt/homebrew/bin/uwsgi"
+          - "/opt/homebrew/sbin/uwsgi"
+          - "/usr/local/uwsgi*/bin/uwsgi"
+          - "/opt/uwsgi*/bin/uwsgi"
+          - "${VIRTUAL_ENV}/bin/uwsgi"
+          - "${CONDA_PREFIX}/bin/uwsgi"
+        install_binary_regex: "uwsgi(?:\\.exe)?"
+        publisher: unbit
+        process_keywords: [uwsgi]
+        binary_names: [uwsgi]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: ruby
+        install_detect: true
+        install_package_patterns: ["ruby(?:[0-9]+(?:\\.[0-9]+)*)?", "ruby"]
+        install_binary_names: ["ruby", "ruby[0-9]*"]
+        install_identity_keywords: ["ruby"]
+        install_registry_patterns: ["(?i)^ruby(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/ruby*"
+          - "/usr/sbin/ruby*"
+          - "/usr/local/bin/ruby*"
+          - "/usr/local/sbin/ruby*"
+          - "/opt/homebrew/bin/ruby*"
+          - "/opt/homebrew/sbin/ruby*"
+          - "/usr/local/ruby*/bin/ruby*"
+          - "/opt/ruby*/bin/ruby*"
+          - "/opt/homebrew/Cellar/ruby/*/bin/ruby*"
+          - "/usr/local/Cellar/ruby/*/bin/ruby*"
+          - "/opt/homebrew/Cellar/ruby@*/*/bin/ruby*"
+          - "/usr/local/Cellar/ruby@*/*/bin/ruby*"
+          - "~/.rbenv/versions/*/bin/ruby"
+          - "${RBENV_ROOT}/versions/*/bin/ruby"
+          - "~/.rvm/rubies/*/bin/ruby"
+          - "C:/Ruby*/bin/ruby.exe"
+          - "~/.asdf/installs/ruby/*/bin/ruby*"
+          - "~/.local/share/mise/installs/ruby/*/bin/ruby*"
+        install_binary_regex: "ruby(?:[0-9]+(?:\\.[0-9]+)*)?(?:\\.exe)?"
+        publisher: Ruby
+        process_keywords: [ruby, puma]
+        binary_names: [ruby, puma]
+        path_exclude_keywords: [gitlab]
+        version_pattern: 'ruby ([\d.]+)'
+
+      - name: perl
+        install_detect: true
+        install_package_patterns: ["perl(?:-base|-interpreter)?", "perl"]
+        install_binary_names: ["perl", "perl[0-9]*"]
+        install_identity_keywords: ["perl"]
+        install_registry_patterns: ["(?i)^perl(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/perl*"
+          - "/usr/sbin/perl*"
+          - "/usr/local/bin/perl*"
+          - "/usr/local/sbin/perl*"
+          - "/opt/homebrew/bin/perl*"
+          - "/opt/homebrew/sbin/perl*"
+          - "/usr/local/perl*/bin/perl*"
+          - "/opt/perl*/bin/perl*"
+          - "/opt/homebrew/Cellar/perl/*/bin/perl*"
+          - "/usr/local/Cellar/perl/*/bin/perl*"
+          - "~/perl5/perlbrew/perls/*/bin/perl"
+          - "C:/Strawberry/perl/bin/perl.exe"
+          - "~/.asdf/installs/perl/*/bin/perl*"
+          - "~/.local/share/mise/installs/perl/*/bin/perl*"
+        install_binary_regex: "perl(?:[0-9]+(?:\\.[0-9]+)*)?(?:\\.exe)?"
+        publisher: The Perl Foundation
+        process_keywords: [perl]
+        binary_names: [perl]
+        process_exclude_keywords: [perl-fcgi]
+        version_pattern: 'v([\d.]+)'
+
+  web_middleware:
+    name: Web及应用中间件
+    services:
+      - name: nginx
+        install_detect: true
+        install_package_patterns: ["nginx(?:[0-9.]+)?(?:-core|-full|-light)?", "nginx"]
+        install_binary_names: ["nginx"]
+        install_identity_keywords: ["nginx"]
+        install_registry_patterns: ["(?i)^nginx(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        path_exclude_keywords:
+          - "openresty"
+        install_binary_patterns:
+          - "/usr/bin/nginx"
+          - "/usr/sbin/nginx"
+          - "/usr/local/bin/nginx"
+          - "/usr/local/sbin/nginx"
+          - "/opt/homebrew/bin/nginx"
+          - "/opt/homebrew/sbin/nginx"
+          - "/opt/nginx*/bin/nginx"
+          - "/usr/local/nginx*/bin/nginx"
+          - "/opt/homebrew/Cellar/nginx*/*/bin/nginx"
+          - "/usr/local/Cellar/nginx*/*/bin/nginx"
+          - "/usr/local/nginx/sbin/nginx"
+          - "/www/server/nginx/sbin/nginx"
+          - "${NGINX_HOME}/sbin/nginx"
+          - "${NGINX_HOME}/nginx.exe"
+          - "/usr/local/nginx*/sbin/nginx"
+          - "/opt/nginx*/sbin/nginx"
+          - "C:/nginx*/nginx.exe"
+        install_relative_patterns:
+          - "sbin/nginx"
+          - "bin/nginx"
+          - "nginx.exe"
+        install_binary_regex: "(?:nginx)(?:\\.exe)?"
+        process_keywords: [nginx]
+        binary_names: [nginx]
+        version_commands: [nginx -v]
+        version_pattern: 'nginx/([\d.]+)'
+
+      - name: httpd
+        install_detect: true
+        install_package_patterns: ["httpd", "apache2(?:-bin)?", "apache2", "apache2-bin"]
+        install_binary_names: ["httpd", "apache2"]
+        install_identity_keywords: ["httpd"]
+        install_registry_patterns: ["(?i)^httpd(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_relative_patterns:
+          - "bin/httpd"
+          - "bin/apache2"
+          - "bin/httpd.exe"
+        install_binary_patterns:
+          - "/usr/bin/httpd"
+          - "/usr/bin/apache2"
+          - "/usr/sbin/httpd"
+          - "/usr/sbin/apache2"
+          - "/usr/local/bin/httpd"
+          - "/usr/local/bin/apache2"
+          - "/usr/local/sbin/httpd"
+          - "/usr/local/sbin/apache2"
+          - "/opt/homebrew/bin/httpd"
+          - "/opt/homebrew/bin/apache2"
+          - "/opt/homebrew/sbin/httpd"
+          - "/opt/homebrew/sbin/apache2"
+          - "/opt/httpd*/bin/httpd"
+          - "/opt/httpd*/bin/apache2"
+          - "/usr/local/httpd*/bin/httpd"
+          - "/usr/local/httpd*/bin/apache2"
+          - "/opt/homebrew/Cellar/httpd*/*/bin/httpd"
+          - "/opt/homebrew/Cellar/httpd*/*/bin/apache2"
+          - "/usr/local/Cellar/httpd*/*/bin/httpd"
+          - "/usr/local/Cellar/httpd*/*/bin/apache2"
+          - "/usr/local/apache*/bin/httpd"
+        install_binary_regex: "(?:httpd|apache2)(?:\\.exe)?"
+        process_keywords: [httpd, apache2]
+        binary_names: [httpd, apache2]
+        version_commands: [httpd -v, apache2 -v]
+        version_pattern: 'Apache/([\d.]+)'
+
+      - name: openresty
+        install_detect: true
+        install_package_patterns: ["openresty"]
+        install_binary_names: ["openresty"]
+        install_identity_keywords: ["openresty"]
+        install_registry_patterns: ["(?i)^openresty(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_regex: "(?:openresty|nginx)(?:\\.exe)?"
+        install_relative_patterns:
+          - "bin/openresty"
+        install_binary_patterns:
+          - "/usr/bin/openresty"
+          - "/usr/sbin/openresty"
+          - "/usr/local/bin/openresty"
+          - "/usr/local/sbin/openresty"
+          - "/opt/homebrew/bin/openresty"
+          - "/opt/homebrew/sbin/openresty"
+          - "/opt/openresty*/bin/openresty"
+          - "/usr/local/openresty*/bin/openresty"
+          - "/opt/homebrew/Cellar/openresty*/*/bin/openresty"
+          - "/usr/local/Cellar/openresty*/*/bin/openresty"
+          - "/usr/local/openresty/nginx/sbin/nginx"
+        process_keywords: [openresty]
+        binary_names: [openresty]
+        version_commands: [openresty -v]
+        version_pattern: 'openresty/([\d.]+)'
+
+      - name: php-fpm
+        install_detect: true
+        install_package_patterns: ["php(?:[0-9]+(?:\\.[0-9]+)*)?-fpm", "php[0-9]+-php-fpm", "php\\-fpm"]
+        install_binary_names: ["php-fpm", "php-fpm[0-9]*"]
+        install_identity_keywords: ["php-fpm"]
+        install_registry_patterns: ["(?i)^php\\-fpm(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/php-fpm*"
+          - "/usr/sbin/php-fpm*"
+          - "/usr/local/bin/php-fpm*"
+          - "/usr/local/sbin/php-fpm*"
+          - "/opt/homebrew/bin/php-fpm*"
+          - "/opt/homebrew/sbin/php-fpm*"
+          - "/usr/local/php-fpm*/bin/php-fpm*"
+          - "/usr/local/php*/sbin/php-fpm*"
+          - "/opt/php-fpm*/bin/php-fpm*"
+          - "/opt/php*/sbin/php-fpm*"
+          - "/opt/homebrew/Cellar/php/*/sbin/php-fpm*"
+          - "/usr/local/Cellar/php/*/sbin/php-fpm*"
+          - "/opt/homebrew/Cellar/php@*/*/sbin/php-fpm*"
+          - "/usr/local/Cellar/php@*/*/sbin/php-fpm*"
+          - "/opt/remi/php*/root/usr/sbin/php-fpm"
+          - "/www/server/php/*/sbin/php-fpm"
+          - "${PHP_HOME}/sbin/php-fpm"
+        install_relative_patterns:
+          - "sbin/php-fpm"
+          - "sbin/php-fpm[0-9]*"
+          - "bin/php-fpm"
+        install_binary_regex: "php-fpm(?:[0-9]+(?:\\.[0-9]+)*)?(?:\\.exe)?"
+        process_keywords: [php-fpm]
+        binary_names: [php-fpm, php-fpm8.3, php-fpm8.2, php-fpm8.1, php-fpm8.0, php-fpm7.4]
+        install_path_hints:
+          - /usr/sbin/php-fpm
+          - /usr/bin/php-fpm
+        version_commands: [php-fpm -v]
+        version_pattern: 'PHP ([\d.]+)'
+
+      - name: IIS
+        install_detect: true
+        install_package_patterns: ["IIS"]
+        install_binary_names: ["w3wp"]
+        install_binary_regex: "(?:w3wp)(?:\\.exe)?"
+        install_identity_keywords: ["iis"]
+        install_registry_patterns: ["(?i)^IIS(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [w3wp, iisexpress]
+        binary_names: [w3wp]
+        registry_preset: iis
+        publisher: Microsoft
+        version_pattern: ''
+        install_path_hints: ['C:\Windows\System32\inetsrv']
+
+      - name: tomcat
+        install_detect: true
+        install_package_patterns: ["tomcat[0-9]*", "tomcat"]
+        install_binary_disabled: true
+        install_artifact_names: ["catalina.jar"]
+        install_identity_keywords: ["tomcat"]
+        install_registry_patterns: ["(?i)^(?:Apache )?Tomcat(?:\\s+\\d[\\w.() -]*)?$"]
+        install_relative_artifacts:
+          - "lib/catalina.jar"
+          - "libexec/lib/catalina.jar"
+        install_binary_patterns: []
+        install_binary_names: []
+        install_artifact_patterns:
+          - "/usr/share/tomcat*/lib/catalina.jar"
+          - "/var/lib/tomcat*/lib/catalina.jar"
+          - "${CATALINA_HOME}/lib/catalina.jar"
+          - "${CATALINA_BASE}/lib/catalina.jar"
+          - "/opt/tomcat*/lib/catalina.jar"
+          - "/usr/local/tomcat*/lib/catalina.jar"
+        # 仅匹配独立 Tomcat 主类；勿用裸 tomcat/catalina（会误匹配 spring-boot-starter-tomcat）
+        process_keywords: [org.apache.catalina.startup.Bootstrap]
+        path_keywords: [org.apache.catalina.startup.Bootstrap, -Dcatalina.home, -Dcatalina.base]
+        path_exclude_keywords: [spring-boot-starter-tomcat, tomcat-embed-core, tomcat-embed-jasper]
+        binary_names: [catalina.sh]
+        version_commands: [catalina.sh version, version.sh]
+        # 禁止 tomcat-([\d.]+)：会误提取 starter-tomcat-2.7.18 为版本
+        version_pattern: '(?:Apache Tomcat/|apache-tomcat-)([\d]+\.[\d]+\.[\d]+)'
+        install_path_pattern: '-Dcatalina\.(?:home|base)=([^\s]+)|((?:/[^:\s]+)/apache-tomcat-[^/:\s]+)/(?:bin|lib|conf)|((?:/[^:\s]+))/bin/bootstrap\.jar'
+        install_path_hints: [/opt/tomcat, /usr/local/tomcat]
+
+      - name: tongweb
+        install_detect: true
+        install_package_patterns: ["tongweb"]
+        install_binary_names: ["tongweb"]
+        install_binary_regex: "(?:tongweb)(?:\\.exe)?"
+        install_artifact_names: ["tongweb*.jar"]
+        install_relative_artifacts:
+          - "lib/tongweb*.jar"
+        install_identity_keywords: ["tongweb"]
+        install_registry_patterns: ["(?i)^tongweb(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        # 对齐原 Go 采集: cmdline 含 tongweb / TongWeb / ThorBootstrap
+        process_keywords: [tongweb, TongWeb, ThorBootstrap]
+        binary_names: [tongweb]
+        version_commands: []
+        version_pattern: 'TongWeb[_/ -]?v?(\d+\.\d+\.\d+(?:\.\d+)?)'
+        # 对齐原 Go 规则 tongweb.yaml: HTTP 探测 Server 头提取版本
+        # 例: Server: TongWeb / TongWeb Server / TongWeb/7.0.0.1
+        http_version:
+          version_pattern: 'tongweb(?:\s+server)?(?:\s*[/]?\s*([\d.]+))?'
+        install_path_pattern: '-D(?:tongweb\.(?:home|base)|com\.tongweb\.home)=([^\s]+)|((?:/[^:\s]+)/[Tt]ong[Ww]eb[^/:\s]*)/(?:bin|lib|conf|domains|endorsed)'
+        install_path_hints: [/opt/TongWeb, /usr/local/tongweb]
+
+      - name: tonghttp
+        install_detect: true
+        install_package_patterns: ["tonghttp"]
+        install_binary_names: ["TongHttpServer", "tonghttpserver"]
+        install_binary_regex: "(?:TongHttpServer|tonghttpserver)(?:\\.exe)?"
+        install_identity_keywords: ["tonghttp"]
+        install_registry_patterns: ["(?i)^tonghttp(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [TongHttpServer, tonghttpserver, TongHttp]
+        binary_names: [TongHttpServer, tonghttpserver]
+        version_pattern: ''
+        install_path_hints: [/opt/TongHttp, /usr/local/TongHttp]
+
+      - name: primeton
+        install_detect: true
+        install_package_patterns: ["primeton"]
+        install_binary_disabled: true
+        install_artifact_names: ["*primeton*.jar", "eos-server*.jar"]
+        install_identity_keywords: ["primeton"]
+        install_registry_patterns: ["(?i)^primeton(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [com.primeton, primeton]
+        path_keywords: [primeton, eos-server]
+        binary_names: []
+        version_pattern: 'primeton[_-]?([\d]+\.[\d.]+)'
+        install_path_hints: [/opt/primeton, /opt/eos]
+
+      - name: baolande
+        install_detect: true
+        install_package_patterns: ["baolande"]
+        install_binary_names: ["besserver"]
+        install_binary_regex: "(?:besserver)(?:\\.exe)?"
+        install_artifact_names: ["bes-server*.jar", "bes-*.jar"]
+        install_identity_keywords: ["baolande"]
+        install_registry_patterns: ["(?i)^baolande(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [baolande, bes, besserver]
+        binary_names: [besserver]
+        version_commands: []
+        version_pattern: ''
+        install_path_hints: [/opt/BES, /opt/baolande]
+
+      - name: weblogic
+        install_detect: true
+        install_package_patterns: ["weblogic"]
+        install_binary_disabled: true
+        install_artifact_names: ["weblogic.jar"]
+        install_identity_keywords: ["weblogic"]
+        install_registry_patterns: ["(?i)^weblogic(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [weblogic, wls_]
+        binary_names: []
+        version_commands: []
+        version_pattern: ''
+        install_path_hints: [/opt/weblogic, /u01/app/oracle/middleware]
+
+      - name: jboss
+        install_artifact_versionless_names: ["jboss-modules.jar"]
+        install_detect: true
+        install_package_patterns: ["jboss"]
+        install_binary_disabled: true
+        install_artifact_names: ["jboss-modules.jar"]
+        install_scoped_artifacts: ["jboss-modules.jar"]
+        install_identity_keywords: ["jboss", "wildfly"]
+        install_registry_patterns: ["(?i)^jboss(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [org.jboss.modules, jboss-modules.jar]
+        path_exclude_keywords: [wildfly]
+        binary_names: []
+        version_pattern: 'jboss[_-](?:eap-)?([\d]+\.[\d.]+)'
+        install_path_hints: [/opt/jboss, /usr/local/jboss]
+
+      - name: wildfly
+        install_detect: true
+        install_package_patterns: ["wildfly"]
+        install_binary_disabled: true
+        install_artifact_names: ["wildfly-*.jar"]
+        install_identity_keywords: ["wildfly"]
+        install_registry_patterns: ["(?i)^wildfly(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [org.jboss.as.standalone, wildfly]
+        binary_names: []
+        version_pattern: 'wildfly[_-]([\d]+\.[\d.]+)'
+        install_path_hints: [/opt/wildfly]
+
+      - name: jetty
+        install_artifact_versionless_names: ["start.jar"]
+        install_detect: true
+        install_package_patterns: ["jetty"]
+        install_binary_disabled: true
+        install_artifact_names: ["jetty-server-*.jar", "start.jar"]
+        install_scoped_artifacts: ["start.jar"]
+        install_identity_keywords: ["jetty"]
+        install_registry_patterns: ["(?i)^jetty(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [org.eclipse.jetty, start.jar]
+        path_keywords: [jetty]
+        binary_names: []
+        version_pattern: 'jetty[_-](?:home-)?([\d]+\.[\d.]+)'
+
+      - name: spring-boot
+        install_detect: true
+        install_package_patterns: ["spring\\-boot"]
+        install_binary_disabled: true
+        install_artifact_names: ["spring-boot-[0-9]*.jar"]
+        install_identity_keywords: ["spring-boot"]
+        install_registry_patterns: ["(?i)^spring\\-boot(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [org.springframework.boot]
+        path_exclude_keywords: [org.apache.catalina.startup.Bootstrap]
+        binary_names: []
+        version_pattern: 'spring-boot[_-]([\d]+\.[\d.]+)'
+
+      - name: kibana
+        install_detect: true
+        install_package_patterns: ["kibana"]
+        install_binary_names: ["kibana"]
+        install_binary_regex: "(?:kibana)(?:\\.exe)?"
+        install_identity_keywords: ["kibana"]
+        install_registry_patterns: ["(?i)^kibana(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [kibana]
+        binary_names: [kibana]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: solr
+        install_artifact_versionless_names: ["start.jar"]
+        install_detect: true
+        install_package_patterns: ["solr"]
+        install_binary_disabled: true
+        install_artifact_names: ["solr-core-*.jar", "start.jar"]
+        install_scoped_artifacts: ["start.jar"]
+        install_identity_keywords: ["solr"]
+        install_registry_patterns: ["(?i)^solr(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [org.apache.solr, start.jar]
+        path_keywords: [solr]
+        binary_names: []
+        version_pattern: 'solr[_-]([\d]+\.[\d.]+)'
+
+      - name: tengine
+        install_detect: true
+        install_package_patterns: ["tengine"]
+        install_binary_names: ["tengine", "nginx"]
+        install_binary_regex: "(?:tengine|nginx)(?:\\.exe)?"
+        install_scoped_binaries: ["nginx"]
+        install_identity_keywords: ["tengine"]
+        install_registry_patterns: ["(?i)^tengine(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [tengine]
+        binary_names: [tengine]
+        version_pattern: 'tengine/([\d.]+)'
+
+      - name: lighttpd
+        install_detect: true
+        install_package_patterns: ["lighttpd"]
+        install_binary_names: ["lighttpd"]
+        install_binary_regex: "(?:lighttpd)(?:\\.exe)?"
+        install_identity_keywords: ["lighttpd"]
+        install_registry_patterns: ["(?i)^lighttpd(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [lighttpd]
+        binary_names: [lighttpd]
+        version_pattern: 'lighttpd/([\d.]+)'
+
+      - name: caddy
+        install_detect: true
+        install_package_patterns: ["caddy"]
+        install_binary_names: ["caddy"]
+        install_binary_regex: "(?:caddy)(?:\\.exe)?"
+        install_identity_keywords: ["caddy"]
+        install_registry_patterns: ["(?i)^caddy(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [caddy]
+        binary_names: [caddy]
+        version_pattern: 'v([\d]+\.[\d.]+)'
+
+      - name: varnish
+        install_detect: true
+        install_package_patterns: ["varnish"]
+        install_binary_names: ["varnishd"]
+        install_binary_regex: "(?:varnishd)(?:\\.exe)?"
+        install_identity_keywords: ["varnish"]
+        install_registry_patterns: ["(?i)^varnish(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [varnishd]
+        binary_names: [varnishd]
+        version_pattern: 'varnish-([\d.]+)'
+
+      - name: squid
+        install_detect: true
+        install_package_patterns: ["squid"]
+        install_binary_names: ["squid"]
+        install_binary_regex: "(?:squid)(?:\\.exe)?"
+        install_identity_keywords: ["squid"]
+        install_registry_patterns: ["(?i)^squid(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [squid]
+        binary_names: [squid]
+        version_pattern: 'Squid/([\d.]+)'
+
+      - name: resin
+        install_detect: true
+        install_package_patterns: ["resin"]
+        install_binary_disabled: true
+        install_artifact_names: ["resin.jar"]
+        install_identity_keywords: ["resin"]
+        install_registry_patterns: ["(?i)^resin(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [com.caucho, resin]
+        path_keywords: [resin]
+        binary_names: []
+        version_pattern: 'resin[_-]([\d]+\.[\d.]+)'
+
+      - name: websphere
+        install_detect: true
+        install_package_patterns: ["websphere"]
+        install_binary_disabled: true
+        install_artifact_names: ["com.ibm.ws.runtime.jar"]
+        install_identity_keywords: ["websphere"]
+        install_registry_patterns: ["(?i)^websphere(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [com.ibm.ws, websphere, WAS]
+        path_keywords: [websphere, AppServer]
+        binary_names: []
+        version_pattern: ''
+        install_path_hints: [/opt/IBM/WebSphere, /usr/IBM/WebSphere]
+
+      - name: glassfish
+        install_detect: true
+        install_package_patterns: ["glassfish"]
+        install_binary_disabled: true
+        install_artifact_names: ["glassfish.jar"]
+        install_identity_keywords: ["glassfish"]
+        install_registry_patterns: ["(?i)^glassfish(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [com.sun.enterprise, glassfish]
+        path_keywords: [glassfish]
+        binary_names: []
+        version_pattern: 'glassfish[_-]([\d]+\.[\d.]+)'
+
+      - name: apusic
+        install_detect: true
+        install_package_patterns: ["apusic"]
+        install_binary_disabled: true
+        install_artifact_names: ["apusic*.jar"]
+        install_identity_keywords: ["apusic"]
+        install_registry_patterns: ["(?i)^apusic(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [com.apusic, apusic]
+        binary_names: []
+        version_pattern: ''
+        install_path_hints: [/opt/apusic]
+
+      - name: litespeed
+        install_detect: true
+        install_package_patterns: ["litespeed", "openlitespeed"]
+        install_binary_names: ["lshttpd"]
+        install_binary_regex: "(?:lshttpd)(?:\\.exe)?"
+        install_identity_keywords: ["litespeed"]
+        install_registry_patterns: ["(?i)^litespeed(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [litespeed, lshttpd]
+        binary_names: [lshttpd]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: inforsuite
+        install_detect: true
+        install_package_patterns: ["inforsuite"]
+        install_binary_disabled: true
+        install_artifact_names: ["*inforsuite*.jar"]
+        install_identity_keywords: ["inforsuite"]
+        install_registry_patterns: ["(?i)^inforsuite(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [inforsuite, inforstack, com.cvicse]
+        binary_names: []
+        version_pattern: ''
+        install_path_hints: [/opt/InforSuite, /opt/inforsuite]
+
+      - name: wordpress
+        install_detect: true
+        install_package_patterns: ["wordpress"]
+        install_binary_disabled: true
+        install_identity_keywords: ["wordpress"]
+        install_registry_patterns: ["(?i)^wordpress(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_file_groups: [["wp-includes/version.php", "wp-settings.php"]]
+        install_file_version_pattern: "\\$wp_version\\s*=\\s*['\\\"]([0-9.]+)"
+        process_keywords: [php-fpm, php, apache2, httpd]
+        path_keywords: [wp-config.php, wp-includes, /wordpress]
+        binary_names: []
+        version_pattern: ''
+
+      - name: discuz
+        install_detect: true
+        install_package_patterns: ["discuz"]
+        install_binary_disabled: true
+        install_identity_keywords: ["discuz"]
+        install_registry_patterns: ["(?i)^discuz(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_file_groups: [["source/discuz_version.php", "source/class/discuz/discuz_application.php"]]
+        install_file_version_pattern: "DISCUZ_VERSION['\\\"]\\s*,\\s*['\\\"]([0-9A-Za-z.]+)"
+        process_keywords: [php-fpm, php, apache2, httpd]
+        path_keywords: [discuz, source/class/discuz]
+        binary_names: []
+        version_pattern: ''
+
+  cache_mq:
+    name: 缓存、消息队列与分布式协调
+    services:
+      - name: redis-server
+        install_detect: true
+        install_package_patterns: ["redis", "redis-server", "redis\\-server"]
+        install_binary_names: ["redis-server"]
+        install_identity_keywords: ["redis-server"]
+        install_registry_patterns: ["(?i)^redis\\-server(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/redis-server"
+          - "/usr/sbin/redis-server"
+          - "/usr/local/bin/redis-server"
+          - "/usr/local/sbin/redis-server"
+          - "/opt/homebrew/bin/redis-server"
+          - "/opt/homebrew/sbin/redis-server"
+          - "/opt/redis-server*/bin/redis-server"
+          - "/usr/local/redis-server*/bin/redis-server"
+          - "/opt/homebrew/Cellar/redis-server*/*/bin/redis-server"
+          - "/usr/local/Cellar/redis-server*/*/bin/redis-server"
+        install_binary_regex: "(?:redis\\-server)(?:\\.exe)?"
+        process_keywords: [redis-server]
+        binary_names: [redis-server]
+        version_commands: [redis-server --version]
+        version_pattern: 'v=([\d.]+)'
+
+      - name: memcached
+        install_detect: true
+        install_package_patterns: ["memcached"]
+        install_binary_names: ["memcached"]
+        install_binary_regex: "(?:memcached)(?:\\.exe)?"
+        install_identity_keywords: ["memcached"]
+        install_registry_patterns: ["(?i)^memcached(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [memcached]
+        binary_names: [memcached]
+        version_commands: [memcached -h]
+        version_pattern: '([\d.]+)'
+
+      - name: kafka
+        install_detect: true
+        install_package_patterns: ["kafka"]
+        install_binary_disabled: true
+        install_artifact_names: ["kafka_*-*.jar"]
+        install_identity_keywords: ["kafka"]
+        install_registry_patterns: ["(?i)^kafka(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns: []
+        install_binary_names: []
+        install_artifact_patterns:
+          - "/opt/kafka*/libs/kafka_*-*.jar"
+          - "/usr/local/kafka*/libs/kafka_*-*.jar"
+          - "${KAFKA_HOME}/libs/kafka_*-*.jar"
+          - "/usr/share/kafka/libs/kafka_*-*.jar"
+        # 仅匹配 Broker 主类，避免 agent/classpath 中的 kafka 客户端误匹配
+        process_keywords: [kafka.Kafka]
+        path_exclude_keywords: [QuorumPeerMain, ZooKeeperServerMain]
+        binary_names: [kafka-server-start.sh]
+        version_commands: []
+        # cmdline/jar: kafka_2.13-3.5.1 或 kafka-3.5.1
+        version_pattern: 'kafka[_-](?:\d+\.\d+-)?([\d]+\.[\d]+\.[\d]+)'
+        install_path_pattern: '(?:-Dkafka\.logs\.dir=([^\s]+)/logs)|((?:/[^:\s]+)/kafka(?:[_-][^/:\s]*)?)/(?:bin|libs|config|logs?)'
+
+      - name: rocketmq
+        install_detect: true
+        install_package_patterns: ["rocketmq"]
+        install_binary_disabled: true
+        install_artifact_names: ["rocketmq-broker-*.jar", "rocketmq-namesrv-*.jar"]
+        install_identity_keywords: ["rocketmq"]
+        install_registry_patterns: ["(?i)^rocketmq(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns: []
+        install_binary_names: []
+        install_artifact_patterns:
+          - "/opt/rocketmq*/lib/rocketmq-broker-*.jar"
+          - "/usr/local/rocketmq*/lib/rocketmq-broker-*.jar"
+          - "${ROCKETMQ_HOME}/lib/rocketmq-broker-*.jar"
+        process_keywords: [rocketmq, mqnamesrv, mqbroker]
+        binary_names: [mqnamesrv, mqbroker]
+        version_commands: []
+        version_pattern: ''
+
+      - name: rabbitmq
+        install_detect: true
+        install_package_patterns: ["rabbitmq-server", "rabbitmq"]
+        install_binary_names: ["rabbitmq-server"]
+        install_identity_keywords: ["rabbitmq"]
+        install_registry_patterns: ["(?i)^rabbitmq(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        path_keywords: ["rabbitmq"]
+        install_binary_patterns:
+          - "/usr/bin/rabbitmq-server"
+          - "/usr/sbin/rabbitmq-server"
+          - "/usr/local/bin/rabbitmq-server"
+          - "/usr/local/sbin/rabbitmq-server"
+          - "/opt/homebrew/bin/rabbitmq-server"
+          - "/opt/homebrew/sbin/rabbitmq-server"
+          - "/opt/rabbitmq*/bin/rabbitmq-server"
+          - "/usr/local/rabbitmq*/bin/rabbitmq-server"
+          - "/opt/homebrew/Cellar/rabbitmq*/*/bin/rabbitmq-server"
+          - "/usr/local/Cellar/rabbitmq*/*/bin/rabbitmq-server"
+          - "/usr/lib/rabbitmq/bin/rabbitmq-server"
+          - "/usr/lib/rabbitmq/lib/rabbitmq_server-*/sbin/rabbitmq-server"
+        install_binary_regex: "(?:rabbitmq\\-server)(?:\\.exe)?"
+        process_keywords: [beam.smp, rabbitmq]
+        binary_names: [rabbitmq-server]
+        version_commands: [rabbitmqctl version]
+        version_pattern: '([\d.]+)'
+
+      - name: activemq
+        install_detect: true
+        install_package_patterns: ["activemq"]
+        install_binary_disabled: true
+        install_artifact_names: ["activemq-broker-*.jar", "activemq-all-*.jar"]
+        install_relative_artifacts:
+          - "lib/activemq-broker-*.jar"
+          - "lib/activemq-all-*.jar"
+        install_identity_keywords: ["activemq"]
+        install_registry_patterns: ["(?i)^activemq(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [activemq]
+        binary_names: [activemq]
+        version_commands: []
+        version_pattern: '(?:apache-activemq-|activemq-(?:broker|all|client|core)-)([\d]+\.[\d]+\.[\d]+)'
+        install_path_pattern: '-Dactivemq\.(?:home|base)=([^\s]+)|((?:/[^:\s]+)/(?:apache-)?activemq[^/:\s]*)/(?:bin|lib|conf|data)'
+
+      - name: zookeeper
+        install_detect: true
+        install_package_patterns: ["zookeeper"]
+        install_binary_disabled: true
+        install_artifact_names: ["zookeeper-[0-9]*.jar", "zookeeper.jar"]
+        install_identity_keywords: ["zookeeper"]
+        install_registry_patterns: ["(?i)^zookeeper(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns: []
+        install_binary_names: []
+        install_artifact_patterns:
+          - "/usr/share/java/zookeeper.jar"
+          - "/opt/zookeeper*/zookeeper-*.jar"
+          - "/opt/zookeeper*/lib/zookeeper-*.jar"
+          - "${ZOOKEEPER_HOME}/lib/zookeeper-*.jar"
+        # 勿用裸 zookeeper：Kafka classpath 常含 zookeeper-*.jar 会误匹配
+        process_keywords: [QuorumPeerMain, ZooKeeperServerMain]
+        path_exclude_keywords: [kafka.Kafka]
+        binary_names: [zkServer.sh]
+        version_commands: []
+        version_pattern: 'zookeeper-([\d]+\.[\d]+\.[\d]+)'
+        install_path_pattern: '(?:-Dzookeeper\.log\.dir=([^\s]+)/logs)|((?:/[^:\s]+)/(?:apache-)?zookeeper(?:[_-][^/:\s]*)?)/(?:bin|lib|libs|conf|config)'
+
+      - name: nats-server
+        install_detect: true
+        install_package_patterns: ["nats-server", "nats\\-server"]
+        install_binary_names: ["nats-server"]
+        install_identity_keywords: ["nats-server"]
+        install_registry_patterns: ["(?i)^nats\\-server(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/nats-server"
+          - "/usr/sbin/nats-server"
+          - "/usr/local/bin/nats-server"
+          - "/usr/local/sbin/nats-server"
+          - "/opt/homebrew/bin/nats-server"
+          - "/opt/homebrew/sbin/nats-server"
+          - "/opt/nats-server*/bin/nats-server"
+          - "/usr/local/nats-server*/bin/nats-server"
+          - "/opt/homebrew/Cellar/nats-server*/*/bin/nats-server"
+          - "/usr/local/Cellar/nats-server*/*/bin/nats-server"
+        install_binary_regex: "(?:nats\\-server)(?:\\.exe)?"
+        process_keywords: [nats-server]
+        binary_names: [nats-server]
+        version_pattern: 'v([\d]+\.[\d.]+)'
+
+      - name: pulsar
+        install_detect: true
+        install_package_patterns: ["pulsar"]
+        install_binary_disabled: true
+        install_artifact_names: ["*pulsar-broker-[0-9]*.jar"]
+        install_identity_keywords: ["pulsar"]
+        install_registry_patterns: ["(?i)^pulsar(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [org.apache.pulsar, pulsar]
+        binary_names: []
+        version_pattern: 'pulsar[_-]([\d]+\.[\d.]+)'
+
+      - name: mosquitto
+        install_detect: true
+        install_package_patterns: ["mosquitto"]
+        install_binary_names: ["mosquitto"]
+        install_binary_regex: "(?:mosquitto)(?:\\.exe)?"
+        install_identity_keywords: ["mosquitto"]
+        install_registry_patterns: ["(?i)^mosquitto(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [mosquitto]
+        binary_names: [mosquitto]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: emqx
+        install_detect: true
+        install_package_patterns: ["emqx"]
+        install_binary_names: ["emqx"]
+        install_identity_keywords: ["emqx"]
+        install_registry_patterns: ["(?i)^emqx(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/emqx"
+          - "/usr/sbin/emqx"
+          - "/usr/local/bin/emqx"
+          - "/usr/local/sbin/emqx"
+          - "/opt/homebrew/bin/emqx"
+          - "/opt/homebrew/sbin/emqx"
+          - "/opt/emqx*/bin/emqx"
+          - "/usr/local/emqx*/bin/emqx"
+          - "/opt/homebrew/Cellar/emqx*/*/bin/emqx"
+          - "/usr/local/Cellar/emqx*/*/bin/emqx"
+          - "/usr/lib/emqx/bin/emqx"
+        install_binary_regex: "(?:emqx)(?:\\.exe)?"
+        process_keywords: [emqx]
+        binary_names: [emqx]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: nsqd
+        install_detect: true
+        install_package_patterns: ["nsqd"]
+        install_binary_names: ["nsqd"]
+        install_binary_regex: "(?:nsqd)(?:\\.exe)?"
+        install_identity_keywords: ["nsqd"]
+        install_registry_patterns: ["(?i)^nsqd(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [nsqd]
+        binary_names: [nsqd]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: ibm-mq
+        install_detect: true
+        install_package_patterns: ["MQSeriesServer"]
+        install_binary_names: ["amqzxma0"]
+        install_binary_regex: "(?:amqzxma0)(?:\\.exe)?"
+        install_identity_keywords: ["ibm-mq"]
+        install_registry_patterns: ["(?i)^ibm\\-mq(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [amqzx, runmqtrm, amqpcsea]
+        binary_names: [amqzxma0]
+        version_pattern: ''
+
+      - name: tongrds
+        install_detect: true
+        install_package_patterns: ["tongrds"]
+        install_binary_names: ["TongRDS", "tongrds"]
+        install_binary_regex: "(?:TongRDS|tongrds)(?:\\.exe)?"
+        install_identity_keywords: ["tongrds"]
+        install_registry_patterns: ["(?i)^tongrds(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [TongRDS, tongrds]
+        binary_names: [TongRDS, tongrds]
+        version_pattern: ''
+        install_path_hints: [/opt/TongRDS, /usr/local/TongRDS]
+
+      - name: tonglink
+        install_detect: true
+        install_package_patterns: ["tonglink"]
+        install_binary_names: ["tlq"]
+        install_binary_regex: "(?:tlq)(?:\\.exe)?"
+        install_identity_keywords: ["tonglink"]
+        install_registry_patterns: ["(?i)^tonglink(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [tlq, TongLINK]
+        binary_names: [tlq]
+        path_keywords: [TongLINK, tonglink, tlq]
+        version_pattern: ''
+        install_path_hints: [/opt/TongLINK, /opt/tlq]
+
+  database:
+    name: 数据库及数据生态
+    services:
+      - name: mysqld
+        install_detect: true
+        install_package_patterns: ["mysql-(?:community-)?server(?:-core(?:-[0-9.]+)?)?", "mariadb-server(?:-core)?", "mysqld"]
+        install_binary_names: ["mysqld", "mariadbd"]
+        install_identity_keywords: ["mysqld"]
+        install_registry_patterns: ["(?i)^mysqld(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/mysqld"
+          - "/usr/bin/mariadbd"
+          - "/usr/sbin/mysqld"
+          - "/usr/sbin/mariadbd"
+          - "/usr/local/bin/mysqld"
+          - "/usr/local/bin/mariadbd"
+          - "/usr/local/sbin/mysqld"
+          - "/usr/local/sbin/mariadbd"
+          - "/opt/homebrew/bin/mysqld"
+          - "/opt/homebrew/bin/mariadbd"
+          - "/opt/homebrew/sbin/mysqld"
+          - "/opt/homebrew/sbin/mariadbd"
+          - "/opt/mysqld*/bin/mysqld"
+          - "/opt/mysqld*/bin/mariadbd"
+          - "/usr/local/mysqld*/bin/mysqld"
+          - "/usr/local/mysqld*/bin/mariadbd"
+          - "/opt/homebrew/Cellar/mysqld*/*/bin/mysqld"
+          - "/opt/homebrew/Cellar/mysqld*/*/bin/mariadbd"
+          - "/usr/local/Cellar/mysqld*/*/bin/mysqld"
+          - "/usr/local/Cellar/mysqld*/*/bin/mariadbd"
+          - "/usr/local/mysql*/bin/mysqld"
+          - "/usr/libexec/mysqld"
+        install_binary_regex: "(?:mysqld|mariadbd)(?:\\.exe)?"
+        process_keywords: [mysqld, mariadbd]
+        binary_names: [mysqld, mariadbd]
+        version_commands: [mysqld --version, mysql --version]
+        version_pattern: '([\d]+\.[\d]+\.[\d]+)'
+
+      - name: SQL Server
+        install_detect: true
+        install_package_patterns: ["mssql-server"]
+        install_binary_names: ["sqlservr"]
+        install_binary_regex: "(?:sqlservr)(?:\\.exe)?"
+        install_identity_keywords: ["sql server"]
+        install_registry_patterns: ["(?i)^(?:Microsoft )?SQL Server \\d{4}(?: \\([^)]*\\))?$"]
+        process_keywords: [sqlservr]
+        binary_names: [sqlservr]
+        registry_preset: sqlserver
+        publisher: Microsoft
+        version_commands: []
+        version_pattern: ''
+
+      - name: postgres
+        install_detect: true
+        install_package_patterns: ["postgresql(?:[0-9]+)?(?:-[0-9.]+)?(?:-server)?", "postgresql(?:-[0-9.]+)?(?:-server)?"]
+        install_binary_names: ["postgres"]
+        install_identity_keywords: ["postgres"]
+        install_registry_patterns: ["(?i)^postgres(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/postgres"
+          - "/usr/sbin/postgres"
+          - "/usr/local/bin/postgres"
+          - "/usr/local/sbin/postgres"
+          - "/opt/homebrew/bin/postgres"
+          - "/opt/homebrew/sbin/postgres"
+          - "/opt/postgres*/bin/postgres"
+          - "/usr/local/postgres*/bin/postgres"
+          - "/opt/homebrew/Cellar/postgres*/*/bin/postgres"
+          - "/usr/local/Cellar/postgres*/*/bin/postgres"
+          - "/usr/lib/postgresql/*/bin/postgres"
+          - "/usr/pgsql-*/bin/postgres"
+        install_binary_regex: "(?:postgres)(?:\\.exe)?"
+        process_keywords: [postgres]
+        binary_names: [postgres]
+        version_commands: [postgres --version, psql --version]
+        version_pattern: '([\d]+\.[\d]+(?:\.[\d]+)?)'
+
+      - name: vastbase
+        install_detect: true
+        install_package_patterns: ["vastbase(?:-g100|-e100)?", "vastbase"]
+        install_binary_names: ["vastbase"]
+        install_identity_keywords: ["vastbase"]
+        install_registry_patterns: ["(?i)^vastbase(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        publisher: "Vastdata"
+        process_keywords:
+          - "vastbase"
+        binary_names:
+          - "vastbase"
+        install_binary_regex: "vastbase(?:\\.exe)?"
+        install_binary_patterns:
+          - "/usr/local/vastbase/bin/vastbase"
+          - "/opt/vastbase/bin/vastbase"
+          - "/opt/vastdata/vastbase/bin/vastbase"
+          - "/vastdata/app/vastbase/*/bin/vastbase"
+          - "${GAUSSHOME}/bin/vastbase"
+          - "~/local/vastbase/bin/vastbase"
+        version_pattern: "(?i:Vastbase)(?:\\s+G100|\\s+E100)?\\s*(?:V)?([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)"
+
+      - name: dmdbms
+        install_detect: true
+        install_package_patterns: ["dmdbms", "dm[0-9]+"]
+        install_binary_names: ["dmserver"]
+        install_binary_regex: "(?:dmserver)(?:\\.exe)?"
+        install_identity_keywords: ["dmdbms"]
+        install_registry_patterns: ["(?i)^dmdbms(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [dmserver]
+        binary_names: [dmasmcmd]
+        version_commands: [dmasmcmd -v]
+        version_command_from_exe_dir: true
+        version_pattern: '(?:DM Database Server(?:\s+\d+)?\s+|dmdbms[_/-]?)(V\d+(?:\.\d+){0,3}|\d+\.\d+(?:\.\d+){1,2})'
+
+      - name: kingbase
+        install_detect: true
+        install_package_patterns: ["kingbase(?:es)?(?:-[0-9.]+)?"]
+        install_binary_names: ["kingbase"]
+        install_binary_regex: "(?:kingbase)(?:\\.exe)?"
+        install_identity_keywords: ["kingbase"]
+        install_registry_patterns: ["(?i)^kingbase(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [kingbase]
+        binary_names: [kingbase]
+        version_commands: []
+        version_pattern: '(?:KESRealPro[/\\]+|KingbaseES[_/ -]+)(V\d+R\d+C\d+B\d+|V\d+R\d+|V\d+(?:\.\d+)*|\d+\.\d+(?:\.\d+)*)'
+
+      - name: gbase
+        install_detect: true
+        install_package_patterns: ["gbase"]
+        install_binary_names: ["gbase"]
+        install_binary_regex: "(?:gbase)(?:\\.exe)?"
+        install_identity_keywords: ["gbase"]
+        install_registry_patterns: ["(?i)^gbase(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [gbase, gbased]
+        binary_names: [gbase]
+        version_commands: []
+        version_pattern: ''
+
+      - name: oracle
+        install_detect: true
+        install_package_patterns: ["oracle"]
+        install_binary_names: ["oracle"]
+        install_binary_regex: "(?:oracle)(?:\\.exe)?"
+        install_identity_keywords: ["oracle"]
+        install_registry_patterns: ["(?i)^oracle(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [tnslsnr, ora_pmon]
+        binary_names: [sqlplus]
+        version_commands: []
+        version_pattern: ''
+
+      - name: db2
+        install_detect: true
+        install_package_patterns: ["db2(?:server)?"]
+        install_binary_names: ["db2sysc"]
+        install_binary_regex: "(?:db2sysc)(?:\\.exe)?"
+        install_identity_keywords: ["db2"]
+        install_registry_patterns: ["(?i)^db2(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [db2, db2sysc]
+        binary_names: [db2]
+        version_commands: []
+        version_pattern: ''
+
+      - name: tdengine
+        install_detect: true
+        install_package_patterns: ["tdengine"]
+        install_binary_names: ["taosd"]
+        install_binary_regex: "(?:taosd)(?:\\.exe)?"
+        install_identity_keywords: ["tdengine"]
+        install_registry_patterns: ["(?i)^tdengine(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [taosd]
+        binary_names: [taosd]
+        version_commands: [taosd --version]
+        version_pattern: '([\d.]+)'
+
+      - name: oscar
+        install_detect: true
+        install_package_patterns: ["oscar"]
+        install_binary_names: ["oscard", "oscar"]
+        install_binary_regex: "(?:oscard|oscar)(?:\\.exe)?"
+        install_identity_keywords: ["oscar"]
+        install_registry_patterns: ["(?i)^oscar(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [oscard, oscar]
+        binary_names: [oscard, oscar]
+        version_pattern: ''
+        install_path_hints: [/opt/oscar, /opt/ShenTong, /home/oscar]
+
+      - name: shardingsphere
+        install_detect: true
+        install_package_patterns: ["shardingsphere"]
+        install_binary_disabled: true
+        install_artifact_names: ["shardingsphere-proxy-bootstrap-*.jar"]
+        install_identity_keywords: ["shardingsphere"]
+        install_registry_patterns: ["(?i)^shardingsphere(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [shardingsphere]
+        binary_names: []
+        version_commands: []
+        version_pattern: ''
+
+      - name: mycat
+        install_detect: true
+        install_package_patterns: ["mycat"]
+        install_binary_names: ["mycat"]
+        install_binary_regex: "(?:mycat)(?:\\.exe)?"
+        install_artifact_names: ["Mycat-server-*.jar", "mycat-server-*.jar"]
+        install_identity_keywords: ["mycat"]
+        install_registry_patterns: ["(?i)^mycat(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [mycat]
+        binary_names: [mycat]
+        version_commands: []
+        version_pattern: ''
+
+      - name: canal
+        install_detect: true
+        install_package_patterns: ["canal"]
+        install_binary_disabled: true
+        install_artifact_names: ["canal.deployer-*.jar"]
+        install_identity_keywords: ["canal"]
+        install_registry_patterns: ["(?i)^canal(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [canal]
+        binary_names: []
+        version_commands: []
+        version_pattern: ''
+
+      - name: mongodb
+        install_detect: true
+        install_package_patterns: ["mongodb-org-server", "mongodb-server(?:-core)?", "mongodb"]
+        install_binary_names: ["mongod"]
+        install_identity_keywords: ["mongodb"]
+        install_registry_patterns: ["(?i)^mongodb(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/mongod"
+          - "/usr/sbin/mongod"
+          - "/usr/local/bin/mongod"
+          - "/usr/local/sbin/mongod"
+          - "/opt/homebrew/bin/mongod"
+          - "/opt/homebrew/sbin/mongod"
+          - "/opt/mongodb*/bin/mongod"
+          - "/usr/local/mongodb*/bin/mongod"
+          - "/opt/homebrew/Cellar/mongodb*/*/bin/mongod"
+          - "/usr/local/Cellar/mongodb*/*/bin/mongod"
+        install_binary_regex: "(?:mongod)(?:\\.exe)?"
+        process_keywords: [mongod]
+        binary_names: [mongod]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: clickhouse
+        install_detect: true
+        install_package_patterns: ["clickhouse-server", "clickhouse"]
+        install_binary_names: ["clickhouse-server"]
+        install_identity_keywords: ["clickhouse"]
+        install_registry_patterns: ["(?i)^clickhouse(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/clickhouse-server"
+          - "/usr/sbin/clickhouse-server"
+          - "/usr/local/bin/clickhouse-server"
+          - "/usr/local/sbin/clickhouse-server"
+          - "/opt/homebrew/bin/clickhouse-server"
+          - "/opt/homebrew/sbin/clickhouse-server"
+          - "/opt/clickhouse*/bin/clickhouse-server"
+          - "/usr/local/clickhouse*/bin/clickhouse-server"
+          - "/opt/homebrew/Cellar/clickhouse*/*/bin/clickhouse-server"
+          - "/usr/local/Cellar/clickhouse*/*/bin/clickhouse-server"
+        install_binary_regex: "(?:clickhouse\\-server)(?:\\.exe)?"
+        process_keywords: [clickhouse-server, clickhouse]
+        binary_names: [clickhouse-server]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: tidb
+        install_detect: true
+        install_package_patterns: ["tidb"]
+        install_binary_names: ["tidb-server"]
+        install_binary_regex: "(?:tidb\\-server)(?:\\.exe)?"
+        install_identity_keywords: ["tidb"]
+        install_registry_patterns: ["(?i)^tidb(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [tidb-server]
+        binary_names: [tidb-server]
+        version_pattern: 'v([\d]+\.[\d.]+)'
+
+      - name: tikv
+        install_detect: true
+        install_package_patterns: ["tikv"]
+        install_binary_names: ["tikv-server"]
+        install_binary_regex: "(?:tikv\\-server)(?:\\.exe)?"
+        install_identity_keywords: ["tikv"]
+        install_registry_patterns: ["(?i)^tikv(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [tikv-server]
+        binary_names: [tikv-server]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: oceanbase
+        install_detect: true
+        install_package_patterns: ["oceanbase"]
+        install_binary_names: ["observer"]
+        install_binary_regex: "(?:observer)(?:\\.exe)?"
+        install_scoped_binaries: ["observer"]
+        install_identity_keywords: ["oceanbase", "oceanbase"]
+        install_registry_patterns: ["(?i)^oceanbase(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [observer]
+        binary_names: [observer]
+        version_pattern: ''
+
+      - name: opengauss
+        install_detect: true
+        install_package_patterns: ["opengauss"]
+        install_binary_names: ["gaussdb"]
+        install_binary_regex: "(?:gaussdb)(?:\\.exe)?"
+        install_identity_keywords: ["opengauss"]
+        install_registry_patterns: ["(?i)^opengauss(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [gaussdb]
+        binary_names: [gaussdb]
+        version_pattern: ''
+
+      - name: cassandra
+        install_detect: true
+        install_package_patterns: ["cassandra"]
+        install_binary_disabled: true
+        install_artifact_names: ["apache-cassandra-*.jar"]
+        install_identity_keywords: ["cassandra"]
+        install_registry_patterns: ["(?i)^cassandra(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [org.apache.cassandra]
+        binary_names: []
+        version_pattern: 'cassandra[_-]([\d]+\.[\d.]+)'
+
+      - name: influxdb
+        install_detect: true
+        install_package_patterns: ["influxdb"]
+        install_binary_names: ["influxd"]
+        install_binary_regex: "(?:influxd)(?:\\.exe)?"
+        install_identity_keywords: ["influxdb"]
+        install_registry_patterns: ["(?i)^influxdb(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [influxd]
+        binary_names: [influxd]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: neo4j
+        install_detect: true
+        install_package_patterns: ["neo4j"]
+        install_binary_names: ["neo4j"]
+        install_binary_regex: "(?:neo4j)(?:\\.exe)?"
+        install_artifact_names: ["neo4j-server-*.jar"]
+        install_identity_keywords: ["neo4j"]
+        install_registry_patterns: ["(?i)^neo4j(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [neo4j, org.neo4j]
+        binary_names: [neo4j]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: couchdb
+        install_detect: true
+        install_package_patterns: ["couchdb"]
+        install_binary_names: ["couchdb"]
+        install_binary_regex: "(?:couchdb)(?:\\.exe)?"
+        install_identity_keywords: ["couchdb"]
+        install_registry_patterns: ["(?i)^couchdb(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        path_keywords: ["couchdb"]
+        process_keywords: [couchdb, beam.smp]
+        binary_names: [couchdb]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: highgo
+        install_detect: true
+        install_package_patterns: ["highgo"]
+        install_binary_names: ["highgo", "postgres"]
+        install_binary_regex: "(?:highgo|postgres)(?:\\.exe)?"
+        install_scoped_binaries: ["postgres"]
+        install_identity_keywords: ["highgo", "highgo"]
+        install_registry_patterns: ["(?i)^highgo(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [highgo]
+        binary_names: [highgo]
+        version_pattern: ''
+
+      - name: trino
+        install_detect: true
+        install_package_patterns: ["trino"]
+        install_binary_disabled: true
+        install_artifact_names: ["trino-server-*.jar"]
+        install_identity_keywords: ["trino"]
+        install_registry_patterns: ["(?i)^trino(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [io.trino, trino]
+        path_keywords: [trino]
+        binary_names: []
+        version_pattern: 'trino[_-]([\d]+)'
+
+      - name: presto
+        install_detect: true
+        install_package_patterns: ["presto"]
+        install_binary_disabled: true
+        install_artifact_names: ["presto-server-*.jar"]
+        install_identity_keywords: ["presto"]
+        install_registry_patterns: ["(?i)^presto(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [com.facebook.presto]
+        binary_names: []
+        version_pattern: 'presto[_-]([\d]+\.[\d.]+)'
+
+      - name: spark
+        install_detect: true
+        install_package_patterns: ["spark"]
+        install_binary_disabled: true
+        install_artifact_names: ["spark-core_*-*.jar"]
+        install_identity_keywords: ["spark"]
+        install_registry_patterns: ["(?i)^spark(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [org.apache.spark, SparkSubmit]
+        binary_names: []
+        version_pattern: 'spark[_-]([\d]+\.[\d.]+)'
+
+      - name: flink
+        install_detect: true
+        install_package_patterns: ["flink"]
+        install_binary_disabled: true
+        install_artifact_names: ["flink-dist-*.jar"]
+        install_identity_keywords: ["flink"]
+        install_registry_patterns: ["(?i)^flink(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [org.apache.flink, StandaloneSessionClusterEntrypoint]
+        binary_names: []
+        version_pattern: 'flink[_-]([\d]+\.[\d.]+)'
+
+      - name: hadoop
+        install_detect: true
+        install_package_patterns: ["hadoop"]
+        install_binary_disabled: true
+        install_artifact_names: ["hadoop-common-*.jar"]
+        install_identity_keywords: ["hadoop"]
+        install_registry_patterns: ["(?i)^hadoop(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [org.apache.hadoop, NameNode, DataNode, ResourceManager, NodeManager]
+        path_keywords: [hadoop]
+        binary_names: []
+        version_pattern: 'hadoop[_-]([\d]+\.[\d.]+)'
+
+      - name: hive
+        install_detect: true
+        install_package_patterns: ["hive"]
+        install_binary_disabled: true
+        install_artifact_names: ["hive-service-*.jar"]
+        install_identity_keywords: ["hive"]
+        install_registry_patterns: ["(?i)^hive(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [org.apache.hive, HiveMetaStore]
+        binary_names: []
+        version_pattern: 'hive[_-]([\d]+\.[\d.]+)'
+
+      - name: hbase
+        install_detect: true
+        install_package_patterns: ["hbase"]
+        install_binary_disabled: true
+        install_artifact_names: ["hbase-server-*.jar"]
+        install_identity_keywords: ["hbase"]
+        install_registry_patterns: ["(?i)^hbase(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [org.apache.hadoop.hbase, HMaster, HRegionServer]
+        path_keywords: [hbase]
+        binary_names: []
+        version_pattern: 'hbase[_-]([\d]+\.[\d.]+)'
+
+      - name: doris
+        install_detect: true
+        install_package_patterns: ["doris"]
+        install_binary_names: ["doris_be", "doris_fe"]
+        install_binary_regex: "(?:doris_be|doris_fe)(?:\\.exe)?"
+        install_artifact_names: ["doris-fe.jar"]
+        install_identity_keywords: ["doris"]
+        install_registry_patterns: ["(?i)^doris(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [doris_fe, doris_be, org.apache.doris]
+        binary_names: [doris_fe, doris_be]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: starrocks
+        install_detect: true
+        install_package_patterns: ["starrocks"]
+        install_binary_names: ["starrocks_be", "starrocks_fe"]
+        install_binary_regex: "(?:starrocks_be|starrocks_fe)(?:\\.exe)?"
+        install_artifact_names: ["starrocks-fe.jar"]
+        install_identity_keywords: ["starrocks"]
+        install_registry_patterns: ["(?i)^starrocks(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [starrocks_fe, starrocks_be]
+        binary_names: []
+        version_pattern: '([\d]+\.[\d.]+)'
+
+  observability:
+    name: 日志、监控、告警与链路追踪
+    services:
+      - name: opensearch
+        install_detect: true
+        install_package_patterns: ["opensearch"]
+        install_binary_names: ["opensearch"]
+        install_binary_regex: "(?:opensearch)(?:\\.exe)?"
+        install_artifact_names: ["opensearch-[0-9]*.jar"]
+        install_identity_keywords: ["opensearch"]
+        install_registry_patterns: ["(?i)^opensearch(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns: []
+        install_artifact_patterns:
+          - "/usr/share/opensearch/lib/opensearch-[0-9]*.jar"
+          - "/opt/opensearch*/lib/opensearch-[0-9]*.jar"
+          - "${OPENSEARCH_HOME}/lib/opensearch-[0-9]*.jar"
+        process_keywords: [org.opensearch, opensearch]
+        path_keywords: [opensearch]
+        path_exclude_keywords: [elasticsearch]
+        binary_names: [opensearch]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: elasticsearch
+        install_detect: true
+        install_package_patterns: ["elasticsearch"]
+        install_binary_names: ["elasticsearch"]
+        install_binary_regex: "(?:elasticsearch)(?:\\.exe)?"
+        install_artifact_names: ["elasticsearch-[0-9]*.jar"]
+        install_identity_keywords: ["elasticsearch"]
+        install_registry_patterns: ["(?i)^elasticsearch(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns: []
+        install_artifact_patterns:
+          - "/usr/share/elasticsearch/lib/elasticsearch-[0-9]*.jar"
+          - "/opt/elasticsearch*/lib/elasticsearch-[0-9]*.jar"
+          - "${ES_HOME}/lib/elasticsearch-[0-9]*.jar"
+        # ES 命令行极长，/proc cmdline 常截断主类；优先匹配靠前的 -Des.* 服务端参数
+        process_keywords:
+          - org.elasticsearch.bootstrap.Elasticsearch
+          - -Des.path.home=
+          - -Des.distribution.home=
+          - -Des.path.conf=
+          - -Delasticsearch=
+        path_keywords:
+          - -Des.path.home=
+          - -Des.distribution.home=
+          - -Des.path.conf=
+          - org.elasticsearch.bootstrap.Elasticsearch
+          - /bin/elasticsearch
+        path_exclude_keywords:
+          - elasticsearch-rest-client
+          - elasticsearch-client
+          - spring-data-elasticsearch
+        binary_names: [elasticsearch]
+        version_commands: [elasticsearch --version]
+        version_pattern: '(?:Version:\s*|elasticsearch-)([\d]+\.[\d]+\.[\d]+)'
+        install_path_pattern: '(?:-Des\.path\.home=([^\s]+)|-Des\.distribution\.home=([^\s]+)|((?:/[^:\s]+)/elasticsearch(?:[_-][^/:\s]*)?)/(?:bin|lib|modules|config|logs))'
+
+      - name: logstash
+        install_detect: true
+        install_package_patterns: ["logstash"]
+        install_binary_names: ["logstash"]
+        install_binary_regex: "(?:logstash)(?:\\.exe)?"
+        install_artifact_names: ["logstash-core.jar"]
+        install_identity_keywords: ["logstash"]
+        install_registry_patterns: ["(?i)^logstash(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [logstash]
+        binary_names: [logstash]
+        version_commands: []
+        version_pattern: ''
+
+      - name: filebeat
+        install_detect: true
+        install_package_patterns: ["filebeat"]
+        install_binary_names: ["filebeat"]
+        install_binary_regex: "(?:filebeat)(?:\\.exe)?"
+        install_identity_keywords: ["filebeat"]
+        install_registry_patterns: ["(?i)^filebeat(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [filebeat]
+        binary_names: [filebeat]
+        version_commands: [filebeat version]
+        version_pattern: '([\d.]+)'
+
+      - name: fluentd
+        install_detect: true
+        install_package_patterns: ["fluentd", "td-agent"]
+        install_binary_names: ["fluentd", "td-agent"]
+        install_binary_regex: "(?:fluentd|td\\-agent)(?:\\.exe)?"
+        install_identity_keywords: ["fluentd"]
+        install_registry_patterns: ["(?i)^fluentd(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [fluentd, td-agent]
+        binary_names: [fluentd, td-agent]
+        version_commands: [fluentd --version]
+        version_pattern: '([\d.]+)'
+
+      - name: prometheus
+        install_detect: true
+        install_package_patterns: ["prometheus"]
+        install_binary_names: ["prometheus"]
+        install_identity_keywords: ["prometheus"]
+        install_registry_patterns: ["(?i)^prometheus(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/prometheus"
+          - "/usr/sbin/prometheus"
+          - "/usr/local/bin/prometheus"
+          - "/usr/local/sbin/prometheus"
+          - "/opt/homebrew/bin/prometheus"
+          - "/opt/homebrew/sbin/prometheus"
+          - "/opt/prometheus*/bin/prometheus"
+          - "/usr/local/prometheus*/bin/prometheus"
+          - "/opt/homebrew/Cellar/prometheus*/*/bin/prometheus"
+          - "/usr/local/Cellar/prometheus*/*/bin/prometheus"
+        install_binary_regex: "(?:prometheus)(?:\\.exe)?"
+        process_keywords: [prometheus]
+        binary_names: [prometheus]
+        version_commands: [prometheus --version]
+        version_pattern: 'version ([\d.]+)'
+
+      - name: grafana
+        install_detect: true
+        install_package_patterns: ["grafana(?:-enterprise)?", "grafana"]
+        install_binary_names: ["grafana", "grafana-server"]
+        install_binary_regex: "(?:grafana|grafana\\-server)(?:\\.exe)?"
+        install_identity_keywords: ["grafana"]
+        install_registry_patterns: ["(?i)^grafana(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/grafana-server"
+          - "/usr/bin/grafana"
+          - "/usr/sbin/grafana-server"
+          - "/usr/sbin/grafana"
+          - "/usr/local/bin/grafana-server"
+          - "/usr/local/bin/grafana"
+          - "/usr/local/sbin/grafana-server"
+          - "/usr/local/sbin/grafana"
+          - "/opt/homebrew/bin/grafana-server"
+          - "/opt/homebrew/bin/grafana"
+          - "/opt/homebrew/sbin/grafana-server"
+          - "/opt/homebrew/sbin/grafana"
+          - "/opt/grafana*/bin/grafana-server"
+          - "/opt/grafana*/bin/grafana"
+          - "/usr/local/grafana*/bin/grafana-server"
+          - "/usr/local/grafana*/bin/grafana"
+          - "/opt/homebrew/Cellar/grafana*/*/bin/grafana-server"
+          - "/opt/homebrew/Cellar/grafana*/*/bin/grafana"
+          - "/usr/local/Cellar/grafana*/*/bin/grafana-server"
+          - "/usr/local/Cellar/grafana*/*/bin/grafana"
+          - "/usr/share/grafana/bin/grafana-server"
+          - "/usr/share/grafana/bin/grafana"
+        process_keywords: [grafana]
+        binary_names: [grafana-server]
+        version_commands: [grafana-server -v]
+        version_pattern: 'Version ([\d.]+)'
+
+      - name: zabbix
+        install_detect: true
+        install_package_patterns: ["zabbix-(?:server|proxy|agent|agent2)(?:-[a-z0-9]+)?"]
+        install_binary_names: ["zabbix_server", "zabbix_proxy", "zabbix_agentd", "zabbix_agent2"]
+        install_binary_regex: "(?:zabbix_server|zabbix_proxy|zabbix_agentd|zabbix_agent2)(?:\\.exe)?"
+        install_identity_keywords: ["zabbix"]
+        install_registry_patterns: ["(?i)^zabbix(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [zabbix_server, zabbix_agent]
+        binary_names: [zabbix_server, zabbix_agentd]
+        version_commands: []
+        version_pattern: ''
+
+      - name: alertmanager
+        install_detect: true
+        install_package_patterns: ["alertmanager"]
+        install_binary_names: ["alertmanager"]
+        install_binary_regex: "(?:alertmanager)(?:\\.exe)?"
+        install_identity_keywords: ["alertmanager"]
+        install_registry_patterns: ["(?i)^alertmanager(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [alertmanager]
+        binary_names: [alertmanager]
+        version_commands: [alertmanager --version]
+        version_pattern: 'version ([\d.]+)'
+
+      - name: skywalking
+        install_detect: true
+        install_package_patterns: ["skywalking"]
+        install_binary_disabled: true
+        install_artifact_names: ["*oap-server*.jar", "server-starter-*.jar"]
+        install_identity_keywords: ["skywalking"]
+        install_registry_patterns: ["(?i)^skywalking(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [skywalking, org.apache.skywalking]
+        path_keywords: [skywalking]
+        binary_names: []
+        version_commands: []
+        version_pattern: ''
+
+      - name: jaeger
+        install_detect: true
+        install_package_patterns: ["jaeger"]
+        install_binary_names: ["jaeger-all-in-one", "jaeger-collector", "jaeger-query", "jaeger-agent"]
+        install_binary_regex: "(?:jaeger\\-all\\-in\\-one|jaeger\\-collector|jaeger\\-query|jaeger\\-agent)(?:\\.exe)?"
+        install_identity_keywords: ["jaeger"]
+        install_registry_patterns: ["(?i)^jaeger(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [jaeger-collector, jaeger-query, jaeger-agent]
+        binary_names: [jaeger-all-in-one]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: otelcol
+        install_detect: true
+        install_package_patterns: ["otelcol", "otelcol-contrib", "opentelemetry-collector(?:-contrib)?"]
+        install_binary_names: ["otelcol", "otelcol-contrib"]
+        install_binary_regex: "(?:otelcol|otelcol\\-contrib)(?:\\.exe)?"
+        install_identity_keywords: ["otelcol"]
+        install_registry_patterns: ["(?i)^otelcol(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [otelcol, otelcol-contrib]
+        binary_names: [otelcol, otelcol-contrib]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: node_exporter
+        install_detect: true
+        install_package_patterns: ["node_exporter", "prometheus-node-exporter"]
+        install_binary_names: ["node_exporter"]
+        install_binary_regex: "(?:node_exporter)(?:\\.exe)?"
+        install_identity_keywords: ["node_exporter"]
+        install_registry_patterns: ["(?i)^node_exporter(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [node_exporter]
+        binary_names: [node_exporter]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: telegraf
+        install_detect: true
+        install_package_patterns: ["telegraf"]
+        install_binary_names: ["telegraf"]
+        install_binary_regex: "(?:telegraf)(?:\\.exe)?"
+        install_identity_keywords: ["telegraf"]
+        install_registry_patterns: ["(?i)^telegraf(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [telegraf]
+        binary_names: [telegraf]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: loki
+        install_detect: true
+        install_package_patterns: ["loki"]
+        install_binary_names: ["loki"]
+        install_binary_regex: "(?:loki)(?:\\.exe)?"
+        install_identity_keywords: ["loki"]
+        install_registry_patterns: ["(?i)^loki(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [loki]
+        binary_names: [loki]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: fluent-bit
+        install_detect: true
+        install_package_patterns: ["fluent\\-bit"]
+        install_binary_names: ["fluent-bit"]
+        install_binary_regex: "(?:fluent\\-bit)(?:\\.exe)?"
+        install_identity_keywords: ["fluent-bit"]
+        install_registry_patterns: ["(?i)^fluent\\-bit(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [fluent-bit]
+        binary_names: [fluent-bit]
+        version_pattern: 'v([\d]+\.[\d.]+)'
+
+      - name: vector
+        install_detect: true
+        install_package_patterns: ["vector"]
+        install_binary_names: ["vector"]
+        install_binary_regex: "(?:vector)(?:\\.exe)?"
+        install_identity_keywords: ["vector"]
+        install_registry_patterns: ["(?i)^vector(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [vector]
+        binary_names: [vector]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+  cloud_native:
+    name: 云原生与容器全栈组件
+    services:
+      - name: docker
+        install_detect: true
+        install_package_patterns: ["docker-ce", "docker.io", "moby-engine", "docker"]
+        install_binary_names: ["dockerd"]
+        install_identity_keywords: ["docker"]
+        install_registry_patterns: ["(?i)^docker(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/dockerd"
+          - "/usr/sbin/dockerd"
+          - "/usr/local/bin/dockerd"
+          - "/usr/local/sbin/dockerd"
+          - "/opt/homebrew/bin/dockerd"
+          - "/opt/homebrew/sbin/dockerd"
+          - "/opt/docker*/bin/dockerd"
+          - "/usr/local/docker*/bin/dockerd"
+          - "/opt/homebrew/Cellar/docker*/*/bin/dockerd"
+          - "/usr/local/Cellar/docker*/*/bin/dockerd"
+        install_binary_regex: "(?:dockerd)(?:\\.exe)?"
+        process_keywords: [dockerd]
+        binary_names: [dockerd]
+        version_commands: [docker --version]
+        version_pattern: '([\d.]+)'
+
+      - name: isulad
+        install_detect: true
+        install_package_patterns: ["iSulad", "isulad"]
+        install_binary_names: ["isulad"]
+        install_binary_regex: "(?:isulad)(?:\\.exe)?"
+        install_identity_keywords: ["isulad"]
+        install_registry_patterns: ["(?i)^isulad(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [isulad]
+        binary_names: [isulad]
+        version_pattern: '([\d]+\.[\d.]+)'
+        install_path_hints: [/usr/bin, /usr/local/bin, /opt/isula/bin]
+
+      - name: containerd
+        install_detect: true
+        install_package_patterns: ["containerd", "containerd.io"]
+        install_binary_names: ["containerd"]
+        install_identity_keywords: ["containerd"]
+        install_registry_patterns: ["(?i)^containerd(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/containerd"
+          - "/usr/sbin/containerd"
+          - "/usr/local/bin/containerd"
+          - "/usr/local/sbin/containerd"
+          - "/opt/homebrew/bin/containerd"
+          - "/opt/homebrew/sbin/containerd"
+          - "/opt/containerd*/bin/containerd"
+          - "/usr/local/containerd*/bin/containerd"
+          - "/opt/homebrew/Cellar/containerd*/*/bin/containerd"
+          - "/usr/local/Cellar/containerd*/*/bin/containerd"
+        install_binary_regex: "(?:containerd)(?:\\.exe)?"
+        process_keywords: [containerd]
+        binary_names: [containerd]
+        version_commands:
+          - "containerd --version"
+        # 兼容两种输出:
+        # 1) containerd  version:1.2.0.209.p03.ky10
+        # 2) containerd github.com/containerd/containerd v1.7.18 <commit>
+        # 使用单一捕获组，避免 group(1) 为 None
+        version_pattern: '(?:version:?\s*v?|(?:^|\s)v)([\d][\w.+-]*)'
+
+      - name: kubelet
+        install_detect: true
+        install_package_patterns: ["kubelet"]
+        install_binary_names: ["kubelet"]
+        install_identity_keywords: ["kubelet"]
+        install_registry_patterns: ["(?i)^kubelet(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/kubelet"
+          - "/usr/sbin/kubelet"
+          - "/usr/local/bin/kubelet"
+          - "/usr/local/sbin/kubelet"
+          - "/opt/homebrew/bin/kubelet"
+          - "/opt/homebrew/sbin/kubelet"
+          - "/opt/kubelet*/bin/kubelet"
+          - "/usr/local/kubelet*/bin/kubelet"
+          - "/opt/homebrew/Cellar/kubelet*/*/bin/kubelet"
+          - "/usr/local/Cellar/kubelet*/*/bin/kubelet"
+        install_binary_regex: "(?:kubelet)(?:\\.exe)?"
+        process_keywords: [kubelet]
+        binary_names: [kubelet]
+        # 二进制常不在 PATH，需用进程/安装路径下的文件执行
+        version_commands:
+          - "kubelet --version"
+        version_pattern: 'Kubernetes\s+v([\d.]+)'
+        install_path_hints: [/usr/bin, /usr/local/bin, /opt/kube/bin, /usr/local/kube/bin]
+
+      - name: kube-apiserver
+        install_detect: true
+        install_package_patterns: ["kube\\-apiserver"]
+        install_binary_names: ["kube-apiserver"]
+        install_binary_regex: "(?:kube\\-apiserver)(?:\\.exe)?"
+        install_identity_keywords: ["kube-apiserver"]
+        install_registry_patterns: ["(?i)^kube\\-apiserver(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [kube-apiserver]
+        binary_names: [kube-apiserver]
+        version_commands:
+          - "kube-apiserver --version"
+        version_pattern: 'Kubernetes\s+v([\d.]+)'
+        install_path_hints: [/usr/bin, /usr/local/bin, /opt/kube/bin, /usr/local/kube/bin]
+
+      - name: kube-proxy
+        install_detect: true
+        install_package_patterns: ["kube\\-proxy"]
+        install_binary_names: ["kube-proxy"]
+        install_binary_regex: "(?:kube\\-proxy)(?:\\.exe)?"
+        install_identity_keywords: ["kube-proxy"]
+        install_registry_patterns: ["(?i)^kube\\-proxy(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [kube-proxy]
+        binary_names: [kube-proxy]
+        version_commands:
+          - "kube-proxy --version"
+        version_pattern: 'Kubernetes\s+v([\d.]+)'
+        install_path_hints: [/usr/bin, /usr/local/bin, /opt/kube/bin, /usr/local/kube/bin]
+
+      - name: etcd
+        install_detect: true
+        install_package_patterns: ["etcd", "etcd-server"]
+        install_binary_names: ["etcd"]
+        install_identity_keywords: ["etcd"]
+        install_registry_patterns: ["(?i)^etcd(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/etcd"
+          - "/usr/sbin/etcd"
+          - "/usr/local/bin/etcd"
+          - "/usr/local/sbin/etcd"
+          - "/opt/homebrew/bin/etcd"
+          - "/opt/homebrew/sbin/etcd"
+          - "/opt/etcd*/bin/etcd"
+          - "/usr/local/etcd*/bin/etcd"
+          - "/opt/homebrew/Cellar/etcd*/*/bin/etcd"
+          - "/usr/local/Cellar/etcd*/*/bin/etcd"
+        install_binary_regex: "(?:etcd)(?:\\.exe)?"
+        process_keywords: [etcd]
+        binary_names: [etcd]
+        version_commands: [etcd --version]
+        version_pattern: 'etcd Version: ([\d.]+)'
+
+      - name: harbor
+        install_detect: true
+        install_package_patterns: ["harbor"]
+        install_binary_disabled: true
+        install_identity_keywords: ["harbor"]
+        install_registry_patterns: ["(?i)^harbor(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [harbor]
+        binary_names: []
+        version_commands: []
+        version_pattern: ''
+
+      - name: kube-scheduler
+        install_detect: true
+        install_package_patterns: ["kube\\-scheduler"]
+        install_binary_names: ["kube-scheduler"]
+        install_binary_regex: "(?:kube\\-scheduler)(?:\\.exe)?"
+        install_identity_keywords: ["kube-scheduler"]
+        install_registry_patterns: ["(?i)^kube\\-scheduler(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [kube-scheduler]
+        binary_names: [kube-scheduler]
+        version_pattern: 'Kubernetes\s+v([\d.]+)'
+
+      - name: kube-controller-manager
+        install_detect: true
+        install_package_patterns: ["kube\\-controller\\-manager"]
+        install_binary_names: ["kube-controller-manager"]
+        install_binary_regex: "(?:kube\\-controller\\-manager)(?:\\.exe)?"
+        install_identity_keywords: ["kube-controller-manager"]
+        install_registry_patterns: ["(?i)^kube\\-controller\\-manager(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [kube-controller-manager]
+        binary_names: [kube-controller-manager]
+        version_pattern: 'Kubernetes\s+v([\d.]+)'
+
+      - name: coredns
+        install_detect: true
+        install_package_patterns: ["coredns"]
+        install_binary_names: ["coredns"]
+        install_binary_regex: "(?:coredns)(?:\\.exe)?"
+        install_identity_keywords: ["coredns"]
+        install_registry_patterns: ["(?i)^coredns(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [coredns]
+        binary_names: [coredns]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: cri-o
+        install_detect: true
+        install_package_patterns: ["cri-o"]
+        install_binary_names: ["crio"]
+        install_identity_keywords: ["cri-o"]
+        install_registry_patterns: ["(?i)^cri\\-o(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/crio"
+          - "/usr/sbin/crio"
+          - "/usr/local/bin/crio"
+          - "/usr/local/sbin/crio"
+          - "/opt/homebrew/bin/crio"
+          - "/opt/homebrew/sbin/crio"
+          - "/opt/cri-o*/bin/crio"
+          - "/usr/local/cri-o*/bin/crio"
+          - "/opt/homebrew/Cellar/cri-o*/*/bin/crio"
+          - "/usr/local/Cellar/cri-o*/*/bin/crio"
+        install_binary_regex: "(?:crio)(?:\\.exe)?"
+        process_keywords: [crio]
+        binary_names: [crio]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: podman
+        install_detect: true
+        install_package_patterns: ["podman"]
+        install_binary_names: ["podman"]
+        install_identity_keywords: ["podman"]
+        install_registry_patterns: ["(?i)^podman(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/podman"
+          - "/usr/sbin/podman"
+          - "/usr/local/bin/podman"
+          - "/usr/local/sbin/podman"
+          - "/opt/homebrew/bin/podman"
+          - "/opt/homebrew/sbin/podman"
+          - "/opt/podman*/bin/podman"
+          - "/usr/local/podman*/bin/podman"
+          - "/opt/homebrew/Cellar/podman*/*/bin/podman"
+          - "/usr/local/Cellar/podman*/*/bin/podman"
+        install_binary_regex: "(?:podman)(?:\\.exe)?"
+        process_keywords: [podman]
+        binary_names: [podman]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: istiod
+        install_detect: true
+        install_package_patterns: ["istiod"]
+        install_binary_names: ["istiod", "pilot-discovery"]
+        install_binary_regex: "(?:istiod|pilot\\-discovery)(?:\\.exe)?"
+        install_identity_keywords: ["istiod"]
+        install_registry_patterns: ["(?i)^istiod(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [istiod, pilot-discovery]
+        binary_names: [istiod]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: calico-node
+        install_detect: true
+        install_package_patterns: ["calico\\-node"]
+        install_binary_names: ["calico-node"]
+        install_binary_regex: "(?:calico\\-node)(?:\\.exe)?"
+        install_identity_keywords: ["calico-node"]
+        install_registry_patterns: ["(?i)^calico\\-node(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [calico-node]
+        binary_names: [calico-node]
+        version_pattern: 'v([\d]+\.[\d.]+)'
+
+      - name: flanneld
+        install_detect: true
+        install_package_patterns: ["flanneld"]
+        install_binary_names: ["flanneld"]
+        install_binary_regex: "(?:flanneld)(?:\\.exe)?"
+        install_identity_keywords: ["flanneld"]
+        install_registry_patterns: ["(?i)^flanneld(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [flanneld]
+        binary_names: [flanneld]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+  gateway_proxy:
+    name: 网关、代理与调度服务
+    services:
+      - name: agent_service
+        install_detect: true
+        install_package_patterns: ["agent_service"]
+        install_binary_names: ["agent_service"]
+        install_binary_regex: "(?:agent_service)(?:\\.exe)?"
+        install_identity_keywords: ["agent_service"]
+        install_registry_patterns: ["(?i)^agent_service(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [agent_service]
+        binary_names: [agent_service]
+        version_commands: []
+        version_pattern: ''
+
+      - name: apisix
+        install_detect: true
+        install_package_patterns: ["apisix"]
+        install_binary_names: ["apisix"]
+        install_binary_regex: "(?:apisix)(?:\\.exe)?"
+        install_identity_keywords: ["apisix"]
+        install_registry_patterns: ["(?i)^apisix(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [apisix, openresty]
+        binary_names: [apisix]
+        version_commands: []
+        version_pattern: ''
+
+      - name: xxl-job
+        install_detect: true
+        install_package_patterns: ["xxl\\-job"]
+        install_binary_disabled: true
+        install_artifact_names: ["xxl-job-admin-*.jar", "xxl-job-admin.jar"]
+        install_identity_keywords: ["xxl-job"]
+        install_registry_patterns: ["(?i)^xxl\\-job(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [xxl-job, xxljob]
+        binary_names: []
+        version_commands: []
+        version_pattern: ''
+
+      - name: haproxy
+        install_detect: true
+        install_package_patterns: ["haproxy"]
+        install_binary_names: ["haproxy"]
+        install_binary_regex: "(?:haproxy)(?:\\.exe)?"
+        install_identity_keywords: ["haproxy"]
+        install_registry_patterns: ["(?i)^haproxy(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [haproxy]
+        binary_names: [haproxy]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: envoy
+        install_detect: true
+        install_package_patterns: ["envoy"]
+        install_binary_names: ["envoy"]
+        install_binary_regex: "(?:envoy)(?:\\.exe)?"
+        install_identity_keywords: ["envoy"]
+        install_registry_patterns: ["(?i)^envoy(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [envoy]
+        binary_names: [envoy]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: traefik
+        install_detect: true
+        install_package_patterns: ["traefik"]
+        install_binary_names: ["traefik"]
+        install_binary_regex: "(?:traefik)(?:\\.exe)?"
+        install_identity_keywords: ["traefik"]
+        install_registry_patterns: ["(?i)^traefik(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [traefik]
+        binary_names: [traefik]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: kong
+        install_detect: true
+        install_package_patterns: ["kong"]
+        install_binary_names: ["kong"]
+        install_binary_regex: "(?:kong)(?:\\.exe)?"
+        install_identity_keywords: ["kong"]
+        install_registry_patterns: ["(?i)^kong(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [kong]
+        binary_names: [kong]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: frps
+        install_detect: true
+        install_package_patterns: ["frps"]
+        install_binary_names: ["frps"]
+        install_binary_regex: "(?:frps)(?:\\.exe)?"
+        install_identity_keywords: ["frps"]
+        install_registry_patterns: ["(?i)^frps(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [frps]
+        binary_names: [frps]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: frpc
+        install_detect: true
+        install_package_patterns: ["frpc"]
+        install_binary_names: ["frpc"]
+        install_binary_regex: "(?:frpc)(?:\\.exe)?"
+        install_identity_keywords: ["frpc"]
+        install_registry_patterns: ["(?i)^frpc(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [frpc]
+        binary_names: [frpc]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: vsftpd
+        install_detect: true
+        install_package_patterns: ["vsftpd"]
+        install_binary_names: ["vsftpd"]
+        install_binary_regex: "(?:vsftpd)(?:\\.exe)?"
+        install_identity_keywords: ["vsftpd"]
+        install_registry_patterns: ["(?i)^vsftpd(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [vsftpd]
+        binary_names: [vsftpd]
+        version_pattern: '(?:vsFTPd\s+|vsftpd:\s*version\s+)([\d]+\.[\d.]+)'
+
+      - name: proftpd
+        install_detect: true
+        install_package_patterns: ["proftpd(?:-basic)?"]
+        install_binary_names: ["proftpd"]
+        install_binary_regex: "(?:proftpd)(?:\\.exe)?"
+        install_identity_keywords: ["proftpd"]
+        install_registry_patterns: ["(?i)^proftpd(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [proftpd]
+        binary_names: [proftpd]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: postfix
+        install_detect: true
+        install_package_patterns: ["postfix"]
+        install_binary_names: ["master"]
+        install_binary_regex: "(?:master)(?:\\.exe)?"
+        install_scoped_binaries: ["master"]
+        install_identity_keywords: ["postfix", "postfix"]
+        install_registry_patterns: ["(?i)^postfix(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [master]
+        path_keywords: [postfix]
+        binary_names: [master]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: dovecot
+        install_detect: true
+        install_package_patterns: ["dovecot"]
+        install_binary_names: ["dovecot"]
+        install_binary_regex: "(?:dovecot)(?:\\.exe)?"
+        install_identity_keywords: ["dovecot"]
+        install_registry_patterns: ["(?i)^dovecot(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [dovecot]
+        binary_names: [dovecot]
+        version_pattern: 'Dovecot\s+v?([\d]+\.[\d.]+)'
+
+  distributed_storage:
+    name: 分布式存储
+    services:
+      - name: fastdfs
+        install_detect: true
+        install_package_patterns: ["fastdfs"]
+        install_binary_names: ["fdfs_storaged", "fdfs_trackerd"]
+        install_binary_regex: "(?:fdfs_storaged|fdfs_trackerd)(?:\\.exe)?"
+        install_identity_keywords: ["fastdfs"]
+        install_registry_patterns: ["(?i)^fastdfs(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [fdfs_, fastdfs]
+        binary_names: [fdfs_storaged, fdfs_trackerd]
+        version_commands: []
+        version_pattern: ''
+
+      - name: minio
+        install_detect: true
+        install_package_patterns: ["minio"]
+        install_binary_names: ["minio"]
+        install_binary_regex: "(?:minio)(?:\\.exe)?"
+        install_identity_keywords: ["minio"]
+        install_registry_patterns: ["(?i)^minio(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [minio]
+        binary_names: [minio]
+        version_pattern: 'RELEASE\.(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z)'
+
+      - name: ceph-mon
+        install_detect: true
+        install_package_patterns: ["ceph\\-mon"]
+        install_binary_names: ["ceph-mon"]
+        install_binary_regex: "(?:ceph\\-mon)(?:\\.exe)?"
+        install_identity_keywords: ["ceph-mon"]
+        install_registry_patterns: ["(?i)^ceph\\-mon(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [ceph-mon]
+        binary_names: [ceph-mon]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: ceph-osd
+        install_detect: true
+        install_package_patterns: ["ceph\\-osd"]
+        install_binary_names: ["ceph-osd"]
+        install_binary_regex: "(?:ceph\\-osd)(?:\\.exe)?"
+        install_identity_keywords: ["ceph-osd"]
+        install_registry_patterns: ["(?i)^ceph\\-osd(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [ceph-osd]
+        binary_names: [ceph-osd]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: smbd
+        install_detect: true
+        install_package_patterns: ["samba", "samba-common-bin"]
+        install_binary_names: ["smbd"]
+        install_binary_regex: "(?:smbd)(?:\\.exe)?"
+        install_identity_keywords: ["smbd"]
+        install_registry_patterns: ["(?i)^smbd(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [smbd]
+        binary_names: [smbd]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: nfs-ganesha
+        install_detect: true
+        install_package_patterns: ["nfs\\-ganesha"]
+        install_binary_names: ["ganesha.nfsd"]
+        install_binary_regex: "(?:ganesha\\.nfsd)(?:\\.exe)?"
+        install_identity_keywords: ["nfs-ganesha"]
+        install_registry_patterns: ["(?i)^nfs\\-ganesha(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [ganesha.nfsd]
+        binary_names: [ganesha.nfsd]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: nfs-server
+        install_detect: true
+        install_package_patterns: ["nfs-utils", "nfs-kernel-server"]
+        install_binary_names: ["rpc.mountd", "rpc.nfsd"]
+        install_binary_regex: "(?:rpc\\.mountd|rpc\\.nfsd)(?:\\.exe)?"
+        install_identity_keywords: ["nfs-server"]
+        install_registry_patterns: ["(?i)^nfs\\-server(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [rpc.mountd, rpc.nfsd]
+        binary_names: [rpc.mountd, rpc.nfsd]
+        fs_markers: [/proc/fs/nfsd/versions]
+        install_path_hints: [/usr/sbin]
+        version_pattern: ''
+
+      - name: glusterfsd
+        install_detect: true
+        install_package_patterns: ["glusterfsd"]
+        install_binary_names: ["glusterfsd"]
+        install_binary_regex: "(?:glusterfsd)(?:\\.exe)?"
+        install_identity_keywords: ["glusterfsd"]
+        install_registry_patterns: ["(?i)^glusterfsd(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [glusterfsd]
+        binary_names: [glusterfsd]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+  vcs:
+    name: 版本控制工具
+    enterprise: false
+    services:
+      - name: git
+        install_detect: true
+        install_package_patterns: ["git"]
+        install_binary_names: ["git"]
+        install_binary_regex: "(?:git)(?:\\.exe)?"
+        install_identity_keywords: ["git"]
+        install_registry_patterns: ["(?i)^git(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        enterprise: true
+        process_keywords: []
+        binary_names: [git]
+        version_pattern: 'git version ([\d.]+)'
+
+      - name: svn
+        install_detect: true
+        install_package_patterns: ["subversion"]
+        install_binary_names: ["svnserve"]
+        install_binary_regex: "(?:svnserve)(?:\\.exe)?"
+        install_identity_keywords: ["svn"]
+        install_registry_patterns: ["(?i)^svn(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        enterprise: true
+        process_keywords: [svnserve]
+        binary_names: [svnserve]
+        version_commands:
+          - "svn --version --quiet"
+          - "svn --version"
+          - "svnserve --version --quiet"
+          - "svnserve --version"
+        version_pattern: '(?:^|version\s+)([\d]+\.[\d.]+)'
+
+  devtools:
+    name: 开发工具
+    enterprise: true
+    services:
+      - name: claude
+        install_detect: true
+        install_package_patterns: ["claude"]
+        install_binary_names: ["claude"]
+        install_binary_regex: "(?:claude)(?:\\.exe)?"
+        install_identity_keywords: ["claude"]
+        install_registry_patterns: ["(?i)^claude(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [claude]
+        binary_names: [claude]
+        npm_packages: ["@anthropic-ai/claude-code"]
+        version_pattern: ''
+        publisher: Anthropic
+
+      - name: codex
+        install_detect: true
+        install_package_patterns: ["codex"]
+        install_binary_names: ["codex"]
+        install_binary_regex: "(?:codex)(?:\\.exe)?"
+        install_identity_keywords: ["codex"]
+        install_registry_patterns: ["(?i)^codex(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [codex]
+        binary_names: [codex]
+        npm_packages: ["@openai/codex"]
+        app_bundle_ids: [com.openai.codex]
+        app_names: [Codex, ChatGPT, "Codex Desktop"]
+        install_path_hints:
+          - ~/.codex/plugins/.plugin-appserver/codex
+        version_pattern: ''
+        publisher: OpenAI
+
+  devops:
+    name: 持续集成与配置中心
+    services:
+      - name: jenkins
+        install_detect: true
+        install_package_patterns: ["jenkins"]
+        install_binary_disabled: true
+        install_artifact_names: ["jenkins.war"]
+        install_identity_keywords: ["jenkins"]
+        install_registry_patterns: ["(?i)^jenkins(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns: []
+        install_binary_names: []
+        install_artifact_patterns:
+          - "/usr/share/java/jenkins.war"
+          - "/usr/share/jenkins/jenkins.war"
+          - "/opt/jenkins/jenkins.war"
+        process_keywords: [jenkins.war, hudson.war, jenkins.Main]
+        binary_names: []
+        version_pattern: 'jenkins[_-](?:war-)?([\d]+\.[\d.]+)'
+
+      - name: gitlab-runner
+        install_detect: true
+        install_package_patterns: ["gitlab\\-runner"]
+        install_binary_names: ["gitlab-runner"]
+        install_binary_regex: "(?:gitlab\\-runner)(?:\\.exe)?"
+        install_identity_keywords: ["gitlab-runner"]
+        install_registry_patterns: ["(?i)^gitlab\\-runner(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [gitlab-runner]
+        binary_names: [gitlab-runner]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: gitlab
+        install_detect: true
+        install_package_patterns: ["gitlab"]
+        install_binary_disabled: true
+        install_identity_keywords: ["gitlab"]
+        install_registry_patterns: ["(?i)^gitlab(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_file_groups: [["version-manifest.txt", "embedded/service/gitlab-rails/VERSION"]]
+        process_keywords: [gitlab-workhorse, sidekiq, unicorn_rails]
+        path_keywords: [gitlab]
+        binary_names: []
+        version_pattern: ''
+
+      - name: nexus
+        install_detect: true
+        install_package_patterns: ["nexus"]
+        install_binary_disabled: true
+        install_artifact_names: ["nexus-main-*.jar"]
+        install_identity_keywords: ["nexus"]
+        install_registry_patterns: ["(?i)^nexus(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns: []
+        install_binary_names: []
+        install_artifact_patterns:
+          - "/opt/nexus*/system/org/sonatype/nexus/nexus-main/*/nexus-main-*.jar"
+          - "/usr/local/nexus*/system/org/sonatype/nexus/nexus-main/*/nexus-main-*.jar"
+        process_keywords: [org.sonatype.nexus, nexus-bootstrap]
+        binary_names: []
+        version_pattern: 'nexus[_-]([\d]+\.[\d.]+)'
+
+      - name: sonarqube
+        install_detect: true
+        install_package_patterns: ["sonarqube"]
+        install_binary_disabled: true
+        install_artifact_names: ["sonar-application-*.jar"]
+        install_identity_keywords: ["sonarqube"]
+        install_registry_patterns: ["(?i)^sonarqube(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns: []
+        install_binary_names: []
+        install_artifact_patterns:
+          - "/opt/sonarqube*/lib/sonar-application-*.jar"
+          - "/usr/local/sonarqube*/lib/sonar-application-*.jar"
+        process_keywords: [sonar.application, org.sonar]
+        binary_names: []
+        version_pattern: 'sonarqube[_-]([\d]+\.[\d.]+)'
+
+      - name: consul
+        install_detect: true
+        install_package_patterns: ["consul"]
+        install_binary_names: ["consul"]
+        install_identity_keywords: ["consul"]
+        install_registry_patterns: ["(?i)^consul(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/consul"
+          - "/usr/sbin/consul"
+          - "/usr/local/bin/consul"
+          - "/usr/local/sbin/consul"
+          - "/opt/homebrew/bin/consul"
+          - "/opt/homebrew/sbin/consul"
+          - "/opt/consul*/bin/consul"
+          - "/usr/local/consul*/bin/consul"
+          - "/opt/homebrew/Cellar/consul*/*/bin/consul"
+          - "/usr/local/Cellar/consul*/*/bin/consul"
+        install_binary_regex: "(?:consul)(?:\\.exe)?"
+        process_keywords: [consul]
+        binary_names: [consul]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: nacos
+        install_detect: true
+        install_package_patterns: ["nacos"]
+        install_binary_disabled: true
+        install_artifact_names: ["nacos-server.jar"]
+        install_identity_keywords: ["nacos"]
+        install_registry_patterns: ["(?i)^nacos(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns: []
+        install_binary_names: []
+        install_artifact_patterns:
+          - "/opt/nacos*/target/nacos-server.jar"
+          - "/usr/local/nacos*/target/nacos-server.jar"
+          - "${NACOS_HOME}/target/nacos-server.jar"
+        process_keywords: [nacos.nacos, com.alibaba.nacos]
+        binary_names: []
+        version_pattern: 'nacos[_-]([\d]+\.[\d.]+)'
+
+      - name: vault
+        install_detect: true
+        install_package_patterns: ["vault"]
+        install_binary_names: ["vault"]
+        install_identity_keywords: ["vault"]
+        install_registry_patterns: ["(?i)^vault(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_binary_patterns:
+          - "/usr/bin/vault"
+          - "/usr/sbin/vault"
+          - "/usr/local/bin/vault"
+          - "/usr/local/sbin/vault"
+          - "/opt/homebrew/bin/vault"
+          - "/opt/homebrew/sbin/vault"
+          - "/opt/vault*/bin/vault"
+          - "/usr/local/vault*/bin/vault"
+          - "/opt/homebrew/Cellar/vault*/*/bin/vault"
+          - "/usr/local/Cellar/vault*/*/bin/vault"
+        install_binary_regex: "(?:vault)(?:\\.exe)?"
+        process_keywords: [vault]
+        binary_names: [vault]
+        path_exclude_keywords: [filevault, filevaultd]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: supervisord
+        install_detect: true
+        install_package_patterns: ["supervisord"]
+        install_binary_names: ["supervisord"]
+        install_binary_regex: "(?:supervisord)(?:\\.exe)?"
+        install_identity_keywords: ["supervisord"]
+        install_registry_patterns: ["(?i)^supervisord(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        python_package_names:
+          - "supervisor"
+        process_keywords: [supervisord]
+        binary_names: [supervisord]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: seata
+        install_detect: true
+        install_package_patterns: ["seata"]
+        install_binary_disabled: true
+        install_artifact_names: ["seata-server*.jar"]
+        install_identity_keywords: ["seata"]
+        install_registry_patterns: ["(?i)^seata(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [io.seata, seata-server]
+        binary_names: []
+        version_pattern: 'seata[_-]([\d]+\.[\d.]+)'
+
+      - name: apollo
+        install_detect: true
+        install_package_patterns: ["apollo"]
+        install_binary_disabled: true
+        install_artifact_names: ["apollo-configservice*.jar", "apollo-adminservice*.jar"]
+        install_identity_keywords: ["apollo"]
+        install_registry_patterns: ["(?i)^apollo(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [apollo-configservice, apollo-adminservice, com.ctrip.framework.apollo]
+        binary_names: []
+        version_pattern: 'apollo[_-]([\d]+\.[\d.]+)'
+
+      - name: gitea
+        install_detect: true
+        install_package_patterns: ["gitea"]
+        install_binary_names: ["gitea"]
+        install_binary_regex: "(?:gitea)(?:\\.exe)?"
+        install_identity_keywords: ["gitea"]
+        install_registry_patterns: ["(?i)^gitea(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [gitea]
+        binary_names: [gitea]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: ollama
+        install_detect: true
+        install_package_patterns: ["ollama"]
+        install_binary_names: ["ollama"]
+        install_binary_regex: "(?:ollama)(?:\\.exe)?"
+        install_identity_keywords: ["ollama"]
+        install_registry_patterns: ["(?i)^ollama(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [ollama]
+        binary_names: [ollama]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: baota
+        install_detect: true
+        install_package_patterns: ["baota"]
+        install_binary_disabled: true
+        install_identity_keywords: ["baota"]
+        install_registry_patterns: ["(?i)^baota(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        install_file_groups: [["class/panelPlugin.py", "BT-Panel"]]
+        process_keywords: [BT-Panel, BT-Task]
+        path_keywords: [/www/server/panel]
+        binary_names: []
+        fs_markers:
+          - /www/server/panel/data/version.pl
+          - /www/server/panel/class/common.py
+        install_path_hints: [/www/server/panel]
+        version_pattern: ''
+
+      - name: 1panel
+        install_detect: true
+        install_package_patterns: ["1panel"]
+        install_binary_names: ["1panel"]
+        install_binary_regex: "(?:1panel)(?:\\.exe)?"
+        install_identity_keywords: ["1panel"]
+        install_registry_patterns: ["(?i)^1panel(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [1panel]
+        binary_names: [1panel]
+        install_path_hints: [/usr/bin, /usr/local/bin, /opt/1panel]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: sentinel
+        install_detect: true
+        install_package_patterns: ["sentinel"]
+        install_binary_disabled: true
+        install_artifact_names: ["sentinel-dashboard*.jar"]
+        install_identity_keywords: ["sentinel"]
+        install_registry_patterns: ["(?i)^sentinel(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [com.alibaba.csp.sentinel, sentinel-dashboard]
+        binary_names: []
+        version_pattern: 'sentinel[_-]([\d]+\.[\d.]+)'
+
+      - name: eureka
+        install_detect: true
+        install_package_patterns: ["eureka"]
+        install_binary_disabled: true
+        install_artifact_names: ["eureka-server*.jar"]
+        install_identity_keywords: ["eureka"]
+        install_registry_patterns: ["(?i)^eureka(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [org.springframework.cloud.netflix.eureka, eureka-server]
+        binary_names: []
+        version_pattern: ''
+
+      - name: airflow
+        install_detect: true
+        install_package_patterns: ["airflow"]
+        install_binary_names: ["airflow"]
+        install_binary_regex: "(?:airflow)(?:\\.exe)?"
+        install_identity_keywords: ["airflow"]
+        install_registry_patterns: ["(?i)^airflow(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        python_package_names:
+          - "apache-airflow"
+        process_keywords: [airflow]
+        binary_names: [airflow]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+  host_security:
+    name: 主机安全与防护
+    enterprise: true
+    services:
+      - name: AliYunDun
+        install_detect: true
+        install_package_patterns: ["AliYunDun"]
+        install_binary_names: ["AliYunDun"]
+        install_binary_regex: "(?:AliYunDun)(?:\\.exe)?"
+        install_identity_keywords: ["aliyundun"]
+        install_registry_patterns: ["(?i)^AliYunDun(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [AliYunDun, AliYunDunMonitor]
+        binary_names: [AliYunDun]
+        publisher: Alibaba Cloud
+        version_pattern: ''
+
+      - name: hostguard
+        install_detect: true
+        install_package_patterns: ["hostguard"]
+        install_binary_names: ["hostguard"]
+        install_binary_regex: "(?:hostguard)(?:\\.exe)?"
+        install_identity_keywords: ["hostguard"]
+        install_registry_patterns: ["(?i)^hostguard(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [hostguard]
+        binary_names: [hostguard]
+        publisher: Huawei
+        version_pattern: ''
+
+      - name: QAX
+        install_detect: true
+        install_package_patterns: ["QAX"]
+        install_binary_names: ["QAXTray", "QaxService"]
+        install_binary_regex: "(?:QAXTray|QaxService)(?:\\.exe)?"
+        install_identity_keywords: ["qax"]
+        install_registry_patterns: ["(?i)^QAX(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [QAXTray, QaxTray, QaxService, qmbsrv]
+        binary_names: [QAXTray, QaxService]
+        publisher: 奇安信
+        version_pattern: ''
+
+      - name: sangfor-edr
+        install_detect: true
+        install_package_patterns: ["sangfor\\-edr"]
+        install_binary_names: ["SFEDR"]
+        install_binary_regex: "(?:SFEDR)(?:\\.exe)?"
+        install_identity_keywords: ["sangfor-edr"]
+        install_registry_patterns: ["(?i)^sangfor\\-edr(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [SFEDR, SFECC]
+        binary_names: [SFEDR]
+        publisher: 深信服
+        version_pattern: ''
+
+      - name: aTrust
+        install_detect: true
+        install_package_patterns: ["aTrust"]
+        install_binary_names: ["aTrustAgent"]
+        install_binary_regex: "(?:aTrustAgent)(?:\\.exe)?"
+        install_identity_keywords: ["atrust"]
+        install_registry_patterns: ["(?i)^aTrust(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [aTrustAgent, aTrust]
+        binary_names: [aTrustAgent]
+        publisher: 深信服
+        version_pattern: ''
+
+      - name: EasyConnect
+        install_detect: true
+        install_package_patterns: ["EasyConnect"]
+        install_binary_names: ["EasyConnect"]
+        install_binary_regex: "(?:EasyConnect)(?:\\.exe)?"
+        install_identity_keywords: ["easyconnect"]
+        install_registry_patterns: ["(?i)^EasyConnect(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [EasyConnect]
+        binary_names: [EasyConnect]
+        publisher: 深信服
+        version_pattern: ''
+
+      - name: huorong
+        install_detect: true
+        install_package_patterns: ["huorong"]
+        install_binary_names: ["HipsDaemon"]
+        install_binary_regex: "(?:HipsDaemon)(?:\\.exe)?"
+        install_identity_keywords: ["huorong"]
+        install_registry_patterns: ["(?i)^huorong(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [HipsDaemon, HipsTray]
+        binary_names: [HipsDaemon]
+        publisher: 火绒
+        version_pattern: ''
+
+      - name: tencent-yd
+        install_detect: true
+        install_package_patterns: ["tencent\\-yd"]
+        install_binary_names: ["YDService"]
+        install_binary_regex: "(?:YDService)(?:\\.exe)?"
+        install_identity_keywords: ["tencent-yd"]
+        install_registry_patterns: ["(?i)^tencent\\-yd(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [YDService, YDLive]
+        binary_names: [YDService]
+        publisher: Tencent Cloud
+        version_pattern: ''
+
+  remote_access:
+    name: 远程访问
+    enterprise: true
+    services:
+      - name: xrdp
+        install_detect: true
+        install_package_patterns: ["xrdp"]
+        install_binary_names: ["xrdp"]
+        install_binary_regex: "(?:xrdp)(?:\\.exe)?"
+        install_identity_keywords: ["xrdp"]
+        install_registry_patterns: ["(?i)^xrdp(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [xrdp]
+        binary_names: [xrdp]
+        version_pattern: '([\d]+\.[\d.]+)'
+
+      - name: sunlogin
+        install_detect: true
+        install_package_patterns: ["sunlogin"]
+        install_binary_names: ["SunloginClient", "oray_ssr"]
+        install_binary_regex: "(?:SunloginClient|oray_ssr)(?:\\.exe)?"
+        install_identity_keywords: ["sunlogin"]
+        install_registry_patterns: ["(?i)^sunlogin(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [SunloginClient, sunloginclient, oray_ssr]
+        binary_names: [SunloginClient, oray_ssr]
+        publisher: Oray
+        version_pattern: ''
+
+      - name: ToDesk
+        install_detect: true
+        install_package_patterns: ["ToDesk"]
+        install_binary_names: ["ToDesk", "ToDesk_Service"]
+        install_binary_regex: "(?:ToDesk|ToDesk_Service)(?:\\.exe)?"
+        install_identity_keywords: ["todesk"]
+        install_registry_patterns: ["(?i)^ToDesk(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [ToDesk, ToDesk_Service]
+        binary_names: [ToDesk, ToDesk_Service]
+        version_pattern: ''
+
+      - name: TeamViewer
+        install_detect: true
+        install_package_patterns: ["TeamViewer"]
+        install_binary_names: ["TeamViewer"]
+        install_binary_regex: "(?:TeamViewer)(?:\\.exe)?"
+        install_identity_keywords: ["teamviewer"]
+        install_registry_patterns: ["(?i)^TeamViewer(?:\\s+[vV]?\\d[\\w.() -]*)?$"]
+        process_keywords: [TeamViewer, TeamViewer_Service]
+        binary_names: [TeamViewer]
+        version_pattern: ''

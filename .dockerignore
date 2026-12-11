@@ -1,0 +1,15 @@
+.git
+.cursor
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/.DS_Store
+agent-transcripts
+sudoers.d
+client/go
+client/releases
+client/tools
+server/data/*.db
+server/data/*.db-*
+*.csv
+*.jsonl

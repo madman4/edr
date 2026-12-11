@@ -1,0 +1,11 @@
+{
+  "version": "1.6.12",
+  "release_date": "2026-12-11",
+  "python_source": "python/collect_server_info_v1.6.12_20261211.py",
+  "go_source": "go/collect_v1.6.12_20261211.go",
+  "content_sha256": {
+    "python/collect_server_info_v1.6.12_20261211.py": "4689e0eae2db07686a4644c1a62289d3693c3b5f46894f50a9d03875c3860630",
+    "go/collect_v1.6.12_20261211.go": "7658ab197ae1ee636edbe65c80f63cc8a2e65e7f577012c9dfdf3620145561ec",
+    "rules/services.yaml": "f3a696833d9ab545c584cec3bdffd2df723c07ee17dfe5f281a0ffa08b63abcb"
+  }
+}
